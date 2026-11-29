@@ -1,13 +1,30 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from Models import LoginSession, PomodoroSettings, StudyPlan, User, reminder
-from sqlmodel import Session, delete, select
+from Models import (
+    LoginSession,
+    PomodoroSettings,
+    StudyPlan,
+    User,
+    notes,
+    pomo_session,
+    reminder,
+    schedule_events,
+    study_plan_gr,
+    user_badges,
+)
+from sqlmodel import Session, col, select
 
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def _delete_matching(db: Session, statement: Any) -> None:
+    for row in db.exec(statement).all():
+        db.delete(row)
 
 
 def register_user(
@@ -23,7 +40,7 @@ def register_user(
     if not display_name:
         raise ValueError("Tên hiển thị không được để trống.")
 
-    existing = db.exec(select(User).where(User.username == username)).first()
+    existing = db.exec(select(User).where(col(User.username) == username)).first()
     if existing:
         raise ValueError("Tên đăng nhập đã tồn tại.")
 
@@ -31,6 +48,7 @@ def register_user(
     db.add(user)
     db.commit()
     db.refresh(user)
+    assert user.id is not None
 
     db.add(PomodoroSettings(user_id=user.id))
     db.add(reminder(user_id=user.id))
@@ -44,11 +62,15 @@ def login_user(
 ) -> str:
     if lifetime_hours <= 0:
         raise ValueError("Thời hạn đăng nhập phải lớn hơn 0.")
-    user = db.exec(select(User).where(User.username == username.strip())).first()
+    user = db.exec(select(User).where(col(User.username) == username.strip())).first()
 
     if user is None or user.password != password:
         raise ValueError("Tên đăng nhập hoặc mật khẩu không chính xác.")
-    db.exec(delete(LoginSession).where(LoginSession.user_id == user.id))
+    assert user.id is not None
+
+    _delete_matching(
+        db, select(LoginSession).where(col(LoginSession.user_id) == user.id)
+    )
     token = f"user-{user.id}-{utc_now().timestamp()}"
     login_session = LoginSession(
         user_id=user.id,
@@ -66,8 +88,8 @@ def logout_user(db: Session, token: str) -> bool:
         return False
     login_session = db.exec(
         select(LoginSession).where(
-            LoginSession.token_hash == token,
-            LoginSession.revoked_at.is_(None),
+            col(LoginSession.token_hash) == token,
+            col(LoginSession.revoked_at).is_(None),
         )
     ).first()
 
@@ -123,12 +145,46 @@ def delete_user(db: Session, user_id: int) -> bool:
     if user is None:
         raise ValueError("Không tìm thấy tài khoản.")
 
-    db.exec(delete(PomodoroSettings).where(PomodoroSettings.user_id == user_id))
-    db.exec(delete(LoginSession).where(LoginSession.user_id == user_id))
-    db.exec(delete(StudyPlan).where(StudyPlan.user_id == user_id))
+    owned_plan_ids = [
+        pid
+        for pid in db.exec(
+            select(col(StudyPlan.id)).where(col(StudyPlan.user_id) == user_id)
+        ).all()
+        if pid is not None
+    ]
+
+    _delete_matching(
+        db, select(study_plan_gr).where(col(study_plan_gr.user_id) == user_id)
+    )
+    if owned_plan_ids:
+        _delete_matching(
+            db,
+            select(study_plan_gr).where(col(study_plan_gr.plan_id).in_(owned_plan_ids)),
+        )
+        linked_sessions = db.exec(
+            select(pomo_session).where(col(pomo_session.plan_id).in_(owned_plan_ids))
+        ).all()
+        for sess in linked_sessions:
+            sess.plan_id = None
+            db.add(sess)
+
+    _delete_matching(db, select(user_badges).where(col(user_badges.user_id) == user_id))
+    _delete_matching(
+        db, select(pomo_session).where(col(pomo_session.user_id) == user_id)
+    )
+    _delete_matching(
+        db, select(schedule_events).where(col(schedule_events.user_id) == user_id)
+    )
+    _delete_matching(db, select(notes).where(col(notes.user_id) == user_id))
+    _delete_matching(db, select(reminder).where(col(reminder.user_id) == user_id))
+    _delete_matching(
+        db, select(PomodoroSettings).where(col(PomodoroSettings.user_id) == user_id)
+    )
+    _delete_matching(db, select(StudyPlan).where(col(StudyPlan.user_id) == user_id))
+    _delete_matching(
+        db, select(LoginSession).where(col(LoginSession.user_id) == user_id)
+    )
 
     db.delete(user)
-
     db.commit()
-
     return True

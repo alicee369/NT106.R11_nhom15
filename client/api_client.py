@@ -47,6 +47,7 @@ class ClientPayloadBuilder:
         "STATISTIC_GET_CHART": "/api/statistic/view",
         # UC18: Score & GPA
         "SCORE_ESTIMATE_GPA": "/api/score/estimate",
+
     }
 
     @classmethod
@@ -439,3 +440,7 @@ class ClientPayloadBuilder:
                 "scale": scale,
             },
         }
+
+    build_statistic_chart_payload = build_statistic_view_payload
+    build_score_estimate_gpa_payload = build_score_estimate_payload
+    
