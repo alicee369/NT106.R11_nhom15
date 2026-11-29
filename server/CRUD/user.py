@@ -123,12 +123,6 @@ def delete_user(db: Session, user_id: int) -> bool:
     if user is None:
         raise ValueError("Không tìm thấy tài khoản.")
 
-    db.exec(delete(PomodoroSettings).where(PomodoroSettings.user_id == user_id))
-    db.exec(delete(LoginSession).where(LoginSession.user_id == user_id))
-    db.exec(delete(StudyPlan).where(StudyPlan.user_id == user_id))
-
     db.delete(user)
-
     db.commit()
-
     return True

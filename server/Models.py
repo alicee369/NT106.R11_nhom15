@@ -67,6 +67,7 @@ class StudyPlan(SQLModel, table=True):
     user_id: int = Field(foreign_key="users.id", index=True, ondelete="CASCADE")
     name: str = Field(max_length=150)
     target_min: int
+    invite_code: str = Field(max_length=8, unique=True)
     created_at: datetime = Field(
         default_factory=utc_now,
         sa_type=DateTime(timezone=True),
@@ -75,6 +76,19 @@ class StudyPlan(SQLModel, table=True):
         default_factory=utc_now,
         sa_type=DateTime(timezone=True),
         sa_column_kwargs={"onupdate": utc_now},
+    )
+
+
+class study_plan_gr(SQLModel, table=True):
+    __tablename__ = "study_plan_gr"
+
+    user_id: int = Field(foreign_key="users.id", primary_key=True, ondelete="CASCADE")
+    plan_id: int = Field(
+        foreign_key="study_plans.id", primary_key=True, ondelete="CASCADE"
+    )
+    joined_at: datetime = Field(
+        default_factory=utc_now,
+        sa_type=DateTime(timezone=True),
     )
 
 
@@ -144,3 +158,26 @@ class reminder(SQLModel, table=True):
 
     deadline_enabled: bool = Field(default=True)
     deadline_before_min: int = Field(default=60, ge=0)
+
+
+class badges(SQLModel, table=True):
+    __tablename__ = "badges"
+
+    id: int = Field(default=None, primary_key=True)
+    code: str = Field(max_length=50, unique=True)
+    name: str = Field(max_length=150)
+    desc: str
+    target: int
+
+
+class user_badges(SQLModel, table=True):
+    __tablename__ = "user_badges"
+
+    badge_id: int | None = Field(
+        primary_key=True, foreign_key="badges.id", ondelete="CASCADE"
+    )
+    user_id: int = Field(primary_key=True, foreign_key="users.id", ondelete="CASCADE")
+    unlocked_at: datetime = Field(
+        default_factory=utc_now, sa_type=DateTime(timezone=True)
+    )
+    is_featured: bool = Field(default=False)

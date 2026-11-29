@@ -1,0 +1,172 @@
+from __future__ import annotations
+
+import secrets
+from datetime import UTC, datetime
+
+from Models import StudyPlan, pomo_session, study_plan_gr
+from sqlmodel import Session, delete, func, or_, select, update
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def random_code(db: Session) -> str:
+    while True:
+        code = secrets.token_hex(4).upper()
+        exists = db.exec(select(StudyPlan).where(StudyPlan.invite_code == code)).first()
+        if exists is None:
+            return code
+
+
+def create_study_plan(
+    db: Session,
+    user_id: int,
+    name: str,
+    target_min: str,
+) -> StudyPlan:
+    name = name.strip()
+    if not name:
+        raise ValueError("Tên mục tiêu học tập không được để trống.")
+    if target_min < 0:
+        raise ValueError("Mục tiêu thời gian học phải lớn hơn 0 phút.")
+
+    plan = StudyPlan(
+        user_id=user_id,
+        name=name,
+        target_min=target_min,
+        invite_code=random_code(db),
+        created_at=utc_now(),
+        updated_at=utc_now(),
+    )
+    db.add(plan)
+    db.commit()
+    db.refresh(plan)
+    return plan
+
+
+def get_user_study_plan(db: Session, user_id: int) -> dict:
+    joined_plan_id = select(study_plan_gr.plan_id).where(
+        study_plan_gr.user_id == user_id
+    )
+    plans = db.exec(
+        select(StudyPlan)
+        .where(or_(StudyPlan.user_id == user_id, StudyPlan.id.in_(joined_plan_id)))
+        .order_by(StudyPlan.created_at.desc())
+    ).all()
+    result: list[dict] = []
+    for plan in plans:
+        studied_min = int(
+            db.exec(
+                select(func.coalesce(func.sum(pomo_session.duration_min), 0)).where(
+                    pomo_session.plan_id == plan.id
+                )
+            ).one()
+        )
+    progress_percent = min(round((studied_min / plan.target_min) * 100, 1), 100.0)
+    result.append(
+        {
+            "id": plan.id,
+            "creator_id": plan.user_id,
+            "name": plan.name,
+            "target_min": plan.target_min,
+            "studied_min": studied_min,
+            "progress_percent": progress_percent,
+            "invite_code": plan.invite_code,
+        }
+    )
+    return result
+
+
+def get_plan_invite_code(db: Session, user_id: int, plan_id: int) -> str:
+    plan = db.get(StudyPlan, plan_id)
+    if plan is None:
+        raise ValueError("Không tìm thấy kế hoạch học tập.")
+
+    if plan.user_id != user_id:
+        is_member = db.exec(
+            select(study_plan_gr).where(
+                study_plan_gr.plan_id == plan_id,
+                study_plan_gr.user_id == user_id,
+            )
+        ).first()
+        if is_member is None:
+            raise ValueError("Bạn không thuộc kế hoạch học tập này.")
+
+    return plan.invite_code
+
+
+def join_study_plan(db: Session, user_id: int, invite_code: str) -> StudyPlan:
+    code = invite_code.strip().upper()
+    if not code:
+        raise ValueError("Mã code không được để trống.")
+
+    plan = db.exec(select(StudyPlan).where(StudyPlan.invite_code == code)).first()
+    if plan is None:
+        raise ValueError("Mã code không tồn tại.")
+
+    if plan.user_id == user_id:
+        raise ValueError("Bạn là người tạo kế hoạch này rồi.")
+
+    already_joined = db.exec(
+        select(study_plan_gr).where(
+            study_plan_gr.plan_id == plan.id,
+            study_plan_gr.user_id == user_id,
+        )
+    ).first()
+    if already_joined is not None:
+        raise ValueError("Bạn đã tham gia nhóm học tập này rồi.")
+
+    db.add(study_plan_gr(user_id=user_id, plan_id=plan.id, joined_at=utc_now()))
+    db.commit()
+    return plan
+
+
+def update_study_plan(
+    db: Session,
+    user_id: int,
+    plan_id: int,
+    *,
+    name: str | None = None,
+    target_min: int | None = None,
+) -> StudyPlan:
+    plan = db.exec(
+        select(StudyPlan).where(
+            StudyPlan.id == plan_id,
+            StudyPlan.user_id == user_id,
+        )
+    ).first()
+    if plan is None:
+        raise ValueError("Không tìm thấy kế hoạch học tập hoặc bạn không có quyền sửa.")
+
+    if name is not None:
+        clean_name = name.strip()
+        if not clean_name:
+            raise ValueError("Tên kế hoạch học tập không được để trống.")
+        plan.name = clean_name
+
+    if target_min is not None:
+        if target_min <= 0:
+            raise ValueError("Mục tiêu thời gian học phải lớn hơn 0 phút.")
+        plan.target_min = target_min
+
+    plan.updated_at = utc_now()
+    db.add(plan)
+    db.commit()
+    db.refresh(plan)
+    return plan
+
+
+def delete_study_plan(db: Session, user_id: int, plan_id: int) -> bool:
+    plan = db.exec(
+        select(StudyPlan).where(
+            StudyPlan.id == plan_id,
+            StudyPlan.user_id == user_id,
+        )
+    ).first()
+    if plan is None:
+        raise ValueError("Không tìm thấy kế hoạch học tập hoặc bạn không có quyền xóa.")
+
+    db.delete(plan)
+    db.commit()
+    return True
