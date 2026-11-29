@@ -443,4 +443,4 @@ class ClientPayloadBuilder:
 
     build_statistic_chart_payload = build_statistic_view_payload
     build_score_estimate_gpa_payload = build_score_estimate_payload
-    
+
