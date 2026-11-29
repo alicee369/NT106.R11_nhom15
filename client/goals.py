@@ -1,5 +1,3 @@
-import random
-
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout,
@@ -172,7 +170,7 @@ class GoalsWindow(QWidget):
     def _send_api(self, endpoint, action, data, on_success, on_error=None):
         payload = {
             "action": action,
-            "requestId": random.randint(1000, 999999),
+            "requestId": ClientPayloadBuilder.next_request_id(),
             "data": data
         }
         url = f"{ClientPayloadBuilder.BASE_URL}{endpoint}"
@@ -188,13 +186,20 @@ class GoalsWindow(QWidget):
         def handle_response(response):
             cleanup()
             if response.get("success") is not True:
+                error_code = response.get("errorCode")
                 message = response.get("message") or "Máy chủ không xử lý được yêu cầu."
+
+                if error_code == "PLAN_EMPTY_INFO":
+                    message = "Vui lòng nhập đầy đủ thông tin kế hoạch."
+
+                elif error_code == "PLAN_NOT_FOUND":
+                    message = "Không tìm thấy kế hoạch. Vui lòng tải lại danh sách."
                 QMessageBox.warning(self, "Yêu cầu không thành công", message)
                 if on_error:
                     on_error(response)
                 return
             on_success(response)
-
+            
         def handle_error(error_message):
             cleanup()
             QMessageBox.warning(self, "Lỗi kết nối", error_message)

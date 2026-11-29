@@ -9,9 +9,8 @@ from PySide6.QtWidgets import (
 )
 from api_client import ClientPayloadBuilder
 from api_worker import APIRequestManager
-# ============================================================
+
 # WIDGET BIỂU ĐỒ CỘT TỰ VẼ (không cần matplotlib)
-# ============================================================
 class BarChartWidget(QWidget):
     """Vẽ bar chart thuần QPainter, màu gradient tím giống theme."""
 
@@ -129,10 +128,7 @@ class SummaryCard(QFrame):
     def set_value(self, v: str):
         self.value_label.setText(v)
 
-
-# ============================================================
 # TRANG THỐNG KÊ (UC16)
-# ============================================================
 class StatisticPage(QWidget):
     def __init__(self, token: str, parent=None):
         super().__init__(parent)
@@ -144,7 +140,7 @@ class StatisticPage(QWidget):
         self._build_ui()
         QTimer.singleShot(0, self.load_chart)
 
-    # ------------------ UI ------------------
+    #  UI 
     def _build_ui(self):
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 20)
@@ -264,7 +260,7 @@ class StatisticPage(QWidget):
 
     # ------------------ Load chart ------------------
     def load_chart(self):
-        payload = ClientPayloadBuilder.build_statistic_chart_payload(
+        payload = ClientPayloadBuilder.build_statistic_view_payload(
             req_id=ClientPayloadBuilder.next_request_id(),
             filter_type=self.filter_type,
             timezone_str="Asia/Ho_Chi_Minh",
@@ -282,25 +278,13 @@ class StatisticPage(QWidget):
         self.btn_refresh.setEnabled(True)
         if not resp.get("success"):
             msg = resp.get("message", "Không thể tải thống kê.")
+            self._clear_chart_data()
             QMessageBox.warning(self, "Lỗi", msg)
-            self.chart.set_data([])
             return
 
         data = resp.get("data") or {}
         self.total_minutes = data.get("totalStudyMinutes", 0) or 0
         raw = data.get("chartData", []) or []
-
-        # Cập nhật summary
-        self.card_total.set_value(self._fmt_minutes(self.total_minutes))
-        if raw:
-            minutes_list = [item.get("studyMinutes", 0) for item in raw]
-            avg = self.total_minutes // len(raw)
-            mx = max(minutes_list)
-            self.card_avg.set_value(self._fmt_minutes(avg))
-            self.card_max.set_value(self._fmt_minutes(mx))
-        else:
-            self.card_avg.set_value("—")
-            self.card_max.set_value("—")
 
         # Gom nhóm theo label (phòng trường hợp có nhiều subjectTag cùng label)
         agg: dict[str, int] = {}
@@ -312,6 +296,17 @@ class StatisticPage(QWidget):
             if tag:
                 subjects.add(str(tag))
             agg[lbl] = agg.get(lbl, 0) + mins
+
+        # Cập nhật summary theo từng cột trên biểu đồ
+        self.card_total.set_value(self._fmt_minutes(self.total_minutes))
+        if agg:
+            avg = self.total_minutes // len(agg)
+            mx = max(agg.values())
+            self.card_avg.set_value(self._fmt_minutes(avg))
+            self.card_max.set_value(self._fmt_minutes(mx))
+        else:
+            self.card_avg.set_value("—")
+            self.card_max.set_value("—")
 
         self._refresh_subject_combo(subjects)
         self.chart.set_data(list(agg.items()))
@@ -336,8 +331,18 @@ class StatisticPage(QWidget):
             self.subject_combo.setCurrentIndex(0)
         self.subject_combo.blockSignals(False)
 
+    def _clear_chart_data(self): # đưa ui về trạng thái chưa có data, tránh hiện result cũ
+        self.total_minutes = 0
+        # Xóa dữ liệu trên 3 thẻ thống kê
+        self.card_total.set_value("—")
+        self.card_avg.set_value("—")
+        self.card_max.set_value("—")
+        # Xóa biểu đồ
+        self.chart.set_data([])
+
     def _on_error(self, msg: str):
         self.btn_refresh.setEnabled(True)
+        self._clear_chart_data()
         QMessageBox.warning(self, "Lỗi kết nối", msg)
 
     @staticmethod
@@ -347,10 +352,7 @@ class StatisticPage(QWidget):
         h, mm = divmod(int(m), 60)
         return f"{h}g {mm:02d}p" if h else f"{mm}p"
 
-
-# ============================================================
 # TRANG GPA (UC18)
-# ============================================================
 class GPACalculatorPage(QWidget):
     def __init__(self, token: str, parent=None):
         super().__init__(parent)
@@ -567,14 +569,21 @@ class GPACalculatorPage(QWidget):
         widget.setParent(None)
         widget.deleteLater()
 
-    # ---------- tính toán ----------
+    #  tính toán 
     def _calculate(self):
         current_scores = []
+        scale = float(self.scale.currentData()) # điểm phải trong phạm vi của thang điểm đang chọn
         for r in self._score_rows:
             s_txt = r["score"].text().strip()
             w_txt = r["weight"].text().strip()
-            if not s_txt or not w_txt:
+            if not s_txt and not w_txt:
                 continue
+            if not s_txt or not w_txt:
+                QMessageBox.warning(
+                    self, "Dữ liệu không hợp lệ",
+                    "Vui lòng nhập đầy đủ cả điểm và tỷ trọng cho mỗi dòng."
+                )
+                return
             try:
                 s = float(s_txt)
                 w = float(w_txt)
@@ -583,11 +592,19 @@ class GPACalculatorPage(QWidget):
                     self, "Dữ liệu không hợp lệ",
                     "Điểm và tỷ trọng phải là số thực.")
                 return
+            if s < 0 or s > 10:
+                QMessageBox.warning(
+                    self, "Dữ liệu không hợp lệ",
+                    f"Điểm phải nằm trong khoảng 0 đến 10."
+                )
+                return
             if w <= 0:
                 QMessageBox.warning(self, "Dữ liệu không hợp lệ",
                                     "Tỷ trọng phải lớn hơn 0.")
                 return
-            current_scores.append({"score": s, "weightPercent": w})
+            # Quy đổi điểm hệ 10 sang thang `scale` (VD: scale=4.0 -> chia 2.5)
+            converted_score = s * (scale / 10.0) if scale != 10.0 else s
+            current_scores.append({"score": round(converted_score, 4), "weightPercent": w})
 
         sum_weight = sum(x["weightPercent"] for x in current_scores)
         remaining = float(self.remaining.value())
@@ -604,9 +621,8 @@ class GPACalculatorPage(QWidget):
             return
 
         target = float(self.target_gpa.value())
-        scale  = float(self.scale.currentData())
 
-        payload = ClientPayloadBuilder.build_score_estimate_gpa_payload(
+        payload = ClientPayloadBuilder.build_score_estimate_payload(
             req_id=ClientPayloadBuilder.next_request_id(),
             current_scores=current_scores,
             remaining_weight_percent=remaining,
@@ -662,19 +678,12 @@ class GPACalculatorPage(QWidget):
         self.btn_calc.setText("🧮 Tính điểm cần đạt")
         QMessageBox.warning(self, "Lỗi kết nối", msg)
 
-
-# ============================================================
 # WINDOW CHÍNH: GỘP 2 TAB
-# ============================================================
 class StatisticsWindow(QWidget):
-    """
-    UC16 + UC18 trong cùng 1 màn hình với tab switcher.
-    Class name giữ nguyên để ui_main.py không cần sửa.
-    """
-
     def __init__(self, token: str, parent=None):
         super().__init__(parent)
         self.token = token
+        
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
@@ -682,8 +691,7 @@ class StatisticsWindow(QWidget):
         # Tab bar
         tab_bar = QFrame()
         tab_bar.setFixedHeight(56)
-        tab_bar.setStyleSheet(
-            "background-color:#11182C; border-bottom:1px solid #222E47;")
+        tab_bar.setStyleSheet("background-color:#11182C; border-bottom:1px solid #222E47;")
         tbl = QHBoxLayout(tab_bar)
         tbl.setContentsMargins(24, 0, 24, 0)
         tbl.setSpacing(4)
@@ -694,9 +702,35 @@ class StatisticsWindow(QWidget):
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setMinimumHeight(40)
+            b.setStyleSheet("""
+                QPushButton {
+                    background: transparent; border: 1px solid transparent;
+                    border-radius: 8px; padding: 6px 18px;
+                    color: #CBD5E1; font-weight: 600;
+                }
+                QPushButton:hover { background: #1A243D; }
+                QPushButton:checked { background: #6D3CCB; border-color: #8055D9; color: white; }
+            """)
             tbl.addWidget(b)
         tbl.addStretch()
         self.btn_stat.setChecked(True)
+        
+        self.btn_stat.clicked.connect(lambda: self._switch_tab(0))
+        self.btn_gpa.clicked.connect(lambda: self._switch_tab(1))
+        root.addWidget(tab_bar)
 
-        self.btn_stat.clicked.connect(lambda: self.stack.setCurrentIndex(0))
-        self.btn_gpa.clicked
+        # Stack
+        self.stack = QStackedWidget()
+        self.stat_page = StatisticPage(token)
+        self.gpa_page = GPACalculatorPage(token)
+        self.stack.addWidget(self.stat_page)
+        self.stack.addWidget(self.gpa_page)
+        root.addWidget(self.stack, 1)
+
+    def _switch_tab(self, idx: int):
+        self.stack.setCurrentIndex(idx)
+        self.btn_stat.setChecked(idx == 0)
+        self.btn_gpa.setChecked(idx == 1)
+
+    def load_chart(self):
+        self.stat_page.load_chart()

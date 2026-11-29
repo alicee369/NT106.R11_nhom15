@@ -1,7 +1,7 @@
 import random
 from datetime import datetime
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QFrame, QSpinBox, QFormLayout, QMessageBox, QInputDialog
+from PySide6.QtWidgets import QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QFrame, QSpinBox, QFormLayout, QMessageBox, QComboBox
 from api_worker import APIWorker
 from api_client import ClientPayloadBuilder
 
@@ -42,6 +42,7 @@ class PomodoroWindow(QWidget):
         self.build_ui() # UC1
         self.load_settings() # UC2
         self.load_mini_player_preference() # UC3
+        self.load_plans() # gọi API để lấy ds kế hoạch
 
     # === GIAO DIỆN ===
     def build_ui(self):
@@ -57,6 +58,15 @@ class PomodoroWindow(QWidget):
         header.addStretch()
         header.addWidget(QLabel("POMODORO TIMER", objectName="headerTag"))
         main_layout.addWidget(self.header_widget)
+
+        # Chọn kế hoạch học trước khi bắt đầu phiên pomodoro
+        plan_layout = QHBoxLayout()
+        plan_label = QLabel ("Kế hoạch học tập:")
+        self.plan_combo = QComboBox() # tạo ds thả xuống
+        self.plan_combo.addItem("Không gắn kế hoạch", None)
+        plan_layout.addWidget(plan_label)
+        plan_layout.addWidget(self.plan_combo)
+        main_layout.addLayout(plan_layout)
 
         # Thẻ đồng hồ
         self.timer_card = QFrame(objectName="timerCard")
@@ -190,6 +200,33 @@ class PomodoroWindow(QWidget):
         worker.error_signal.connect(handle_error)
         worker.start()
 
+    # Lấy danh sách kế hoạch học tập
+    def load_plans(self):
+        def on_loaded(response): # lấy data thành công
+            data = response.get("data") or {}
+            plans = data.get("plans") or []
+            if not isinstance(plans, list): # nếu plans sai format thì return tránh crash
+                return
+            self.plan_combo.clear() # xóa để tránh bị trùng khi bấm Tải lại
+            self.plan_combo.addItem("Không gắn kế hoạch", None) # default choice
+            for plan in plans: # đưa plans từ Backend vào ComboBox
+                if not isinstance(plan, dict):
+                    continue
+                plan_id = plan.get("planId")
+                plan_name = plan.get("planName")
+                if plan_id is not None and str(plan_name).strip():
+                    self.plan_combo.addItem(str(plan_name), plan_id)
+        
+        def on_failed(_response):
+            self.status_label.setText("Không thể tải danh sách kế hoạch!")
+        self.send_api(
+            "/api/plan/list",
+            "PLAN_GET_LIST",
+            {},
+            on_loaded,
+            on_failed
+        )
+
     # === UC2: CẬP NHẬT CẤU HÌNH POMODORO ===
     def load_settings(self):
         def on_loaded(res):
@@ -243,6 +280,7 @@ class PomodoroWindow(QWidget):
 
         focus = self.focus_spin.value()
         rest = self.break_spin.value()
+        selected_plan_id = self.plan_combo.currentData()
 
         self.start_button.setEnabled(False)
         self.status_label.setText("Đang tạo phiên Pomodoro...")
@@ -276,7 +314,7 @@ class PomodoroWindow(QWidget):
             "/api/pomodoro/start",
             "POMODORO_START",
             {
-                "planId": None,
+                "planId": selected_plan_id,
                 "focusMinutes": focus,
                 "breakMinutes": rest
             },
@@ -378,6 +416,7 @@ class PomodoroWindow(QWidget):
 
             QMessageBox.information(self, "Kết quả phiên học", summary)
             self.session_stop.emit(data)
+            self.load_plans() # update plan list after finish session
 
         def error(_response):
             self.stop_button.setEnabled(True)
@@ -443,6 +482,7 @@ class PomodoroWindow(QWidget):
         self.focus_spin.setEnabled(is_idle)
         self.break_spin.setEnabled(is_idle)
         self.save_settings_button.setEnabled(is_idle)
+        self.plan_combo.setEnabled(is_idle) # khóa ComboBox chọn plan khi running/paused
 
     # UC3: MINI-PLAYER
     def load_mini_player_preference(self):
