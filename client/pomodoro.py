@@ -207,6 +207,9 @@ class PomodoroWindow(QWidget):
             plans = data.get("plans") or []
             if not isinstance(plans, list): # nếu plans sai format thì return tránh crash
                 return
+
+            current_plan_id = self.plan_combo.currentData()
+
             self.plan_combo.clear() # xóa để tránh bị trùng khi bấm Tải lại
             self.plan_combo.addItem("Không gắn kế hoạch", None) # default choice
             for plan in plans: # đưa plans từ Backend vào ComboBox
@@ -216,7 +219,12 @@ class PomodoroWindow(QWidget):
                 plan_name = plan.get("planName")
                 if plan_id is not None and str(plan_name).strip():
                     self.plan_combo.addItem(str(plan_name), plan_id)
-        
+
+            if current_plan_id is not None:
+                idx = self.plan_combo.findData(current_plan_id)
+                if idx >= 0:
+                    self.plan_combo.setCurrentIndex(idx)
+                    
         def on_failed(_response):
             self.status_label.setText("Không thể tải danh sách kế hoạch!")
         self.send_api(

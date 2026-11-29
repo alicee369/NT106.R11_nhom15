@@ -220,6 +220,8 @@ class MainMenuPage(QWidget):
 
         if key == "profile" and hasattr(self.profile_window, "fetch_profile_data"):
             self.profile_window.fetch_profile_data()
+        if key == "pomodoro" and hasattr(self.pomodoro_page, "load_plans"):
+            self.pomodoro_page.load_plans()
 
     def _on_pomodoro_mini_toggled(self, is_mini: bool):
         if is_mini:
