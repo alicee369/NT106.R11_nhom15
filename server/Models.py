@@ -163,7 +163,7 @@ class reminder(SQLModel, table=True):
 class badges(SQLModel, table=True):
     __tablename__ = "badges"
 
-    id: int = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     code: str = Field(max_length=50, unique=True)
     name: str = Field(max_length=150)
     desc: str
@@ -173,9 +173,7 @@ class badges(SQLModel, table=True):
 class user_badges(SQLModel, table=True):
     __tablename__ = "user_badges"
 
-    badge_id: int | None = Field(
-        primary_key=True, foreign_key="badges.id", ondelete="CASCADE"
-    )
+    badge_id: int = Field(primary_key=True, foreign_key="badges.id", ondelete="CASCADE")
     user_id: int = Field(primary_key=True, foreign_key="users.id", ondelete="CASCADE")
     unlocked_at: datetime = Field(
         default_factory=utc_now, sa_type=DateTime(timezone=True)
