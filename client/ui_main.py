@@ -172,7 +172,7 @@ class MainMenuPage(QWidget):
         self.statistic_page = StatisticsWindow(self.token)
         self._register_page ("statistics", self.statistic_page)
         # Tự làm mới biểu đồ thống kê khi phiên Pomodoro kết thúc
-        self.pomodoro_page.session_stop.connect(lambda _data: self.statistic_page.load_chart())
+        self.pomodoro_page.session_stop.connect(self._on_pomodoro_stopped)
 
         self.achievements_page = AchievementsWindow(self.token)
         self._register_page("achievements", self.achievements_page)
