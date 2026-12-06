@@ -47,6 +47,10 @@ class ClientPayloadBuilder:
         "STATISTIC_GET_CHART": "/api/statistic/view",
         # UC18: Score & GPA
         "SCORE_ESTIMATE_GPA": "/api/score/estimate",
+        # UC17, UC28, UC29: Badge
+        "BADGE_CHECK_UNLOCK": "/api/badge/check-unlock",
+        "BADGE_GET_LIST": "/api/badge/list",
+        "BADGE_SET_DISPLAY": "/api/badge/display",
 
     }
 
@@ -444,3 +448,26 @@ class ClientPayloadBuilder:
     build_statistic_chart_payload = build_statistic_view_payload
     build_score_estimate_gpa_payload = build_score_estimate_payload
 
+    @staticmethod
+    def build_badge_check_unlock_payload(req_id: int, session_id: int) -> dict:
+        return {
+            "action": "BADGE_CHECK_UNLOCK",
+            "requestId": req_id,
+            "data": {"sessionId": session_id},
+        }
+
+    @staticmethod
+    def build_badge_list_payload(req_id: int) -> dict:
+        return {
+            "action": "BADGE_GET_LIST",
+            "requestId": req_id,
+            "data": {},
+        }
+
+    @staticmethod
+    def build_badge_set_display_payload(req_id: int, badge_ids: List[int]) -> dict:
+        return {
+            "action": "BADGE_SET_DISPLAY",
+            "requestId": req_id,
+            "data": {"badgeIds": badge_ids},
+        }
