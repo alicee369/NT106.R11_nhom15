@@ -1,12 +1,43 @@
 import os
 from datetime import datetime, timezone
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from CRUD import badge as badge_crud
 from sqlmodel import Session
 
 MAX_FEATURED_BADGES = 3
 BADGE_ICON_BASE_PATH = os.getenv("BADGE_ICON_BASE_PATH", "assets/badges").rstrip("/")
+
+VALID_THEMES = {
+    "sprout",
+    "flame",
+    "bolt",
+    "book",
+    "target",
+    "rocket",
+    "sun",
+    "shield",
+    "crown",
+    "owl",
+    "star",
+}
+
+THEME_ORDER = [
+    "sprout",
+    "flame",
+    "bolt",
+    "book",
+    "target",
+    "rocket",
+    "sun",
+    "shield",
+    "crown",
+    "owl",
+]
+
+# Lưu tạm huy hiệu vừa mở khóa từ /api/pomodoro/stop để nếu Client gọi tiếp
+# /api/badge/check-unlock với cùng sessionId vẫn nhận đủ 1 lần duy nhất.
+_last_session_unlocks: Dict[int, Tuple[int, List[dict]]] = {}
 
 
 def _build_icon_url(code: str) -> str:
@@ -16,6 +47,32 @@ def _build_icon_url(code: str) -> str:
     ):
         return clean_code
     return f"{BADGE_ICON_BASE_PATH}/{clean_code}.png"
+
+
+def _resolve_theme(code: str, name: str, badge_id: int) -> str:
+    clean_code = code.strip().lower()
+    if clean_code in VALID_THEMES:
+        return clean_code
+
+    hint = f"{clean_code} {name}".lower()
+    keyword_map = [
+        (("1h", "khởi động"), "star"),
+        (("5h", "chăm chỉ"), "flame"),
+        (("sprout", "khởi đầu"), "sprout"),
+        (("flame", "lửa", "chuỗi"), "flame"),
+        (("10h", "bolt", "chớp", "tập trung"), "bolt"),
+        (("book", "sách", "ghi chú"), "book"),
+        (("target", "mục tiêu", "xạ thủ"), "target"),
+        (("rocket", "tên lửa", "tăng tốc"), "rocket"),
+        (("sun", "sớm", "sáng"), "sun"),
+        (("shield", "khiên", "kiên trì"), "shield"),
+        (("100", "crown", "vương miện"), "crown"),
+        (("owl", "đêm", "cú"), "owl"),
+    ]
+    for keywords, theme in keyword_map:
+        if any(k in hint for k in keywords):
+            return theme
+    return THEME_ORDER[(max(1, badge_id) - 1) % len(THEME_ORDER)]
 
 
 def _to_iso(dt: Optional[datetime]) -> Optional[str]:
@@ -30,22 +87,48 @@ def check_and_unlock(
     session: Session,
     user_id: int,
     session_id: Optional[int] = None,
+    cache_for_followup: bool = False,
 ) -> dict:
     # Điều kiện mở khóa tính từ tổng phút học thật trong bảng pomo_session trên Supabase
-    _ = session_id
     newly_unlocked = badge_crud.check_and_unlock_badges(session, user_id)
-    return {
-        "newlyUnlockedBadges": [
-            {
-                "badgeId": int(item.id),
-                "badgeName": item.name,
-                "iconUrl": _build_icon_url(item.code),
-                "description": item.desc,
-            }
-            for item in newly_unlocked
-            if item.id is not None
-        ]
-    }
+    fresh_items = [
+        {
+            "badgeId": int(item.id),
+            "badgeName": item.name,
+            "iconUrl": _build_icon_url(item.code),
+            "description": item.desc,
+            "theme": _resolve_theme(item.code, item.name, int(item.id)),
+        }
+        for item in newly_unlocked
+        if item.id is not None
+    ]
+
+    if cache_for_followup:
+        if session_id is not None and fresh_items:
+            _last_session_unlocks[user_id] = (session_id, fresh_items)
+        return {"newlyUnlockedBadges": fresh_items}
+
+    # Khi gọi /api/badge/check-unlock độc lập: gộp phần vừa mở khóa ở stop_session (nếu trùng sessionId)
+    merged: List[dict] = []
+    seen_ids = set()
+    cached = _last_session_unlocks.get(user_id)
+    if cached is not None:
+        cached_sid, cached_items = cached
+        if session_id is None or session_id == cached_sid:
+            _last_session_unlocks.pop(user_id, None)
+            for item in cached_items:
+                bid = item["badgeId"]
+                if bid not in seen_ids:
+                    seen_ids.add(bid)
+                    merged.append(item)
+
+    for item in fresh_items:
+        bid = item["badgeId"]
+        if bid not in seen_ids:
+            seen_ids.add(bid)
+            merged.append(item)
+
+    return {"newlyUnlockedBadges": merged}
 
 
 def list_badges(session: Session, user_id: int) -> dict:
@@ -60,6 +143,9 @@ def list_badges(session: Session, user_id: int) -> dict:
                 "isUnlocked": bool(row["is_unlocked"]),
                 "isDisplayed": bool(row["is_featured"]),
                 "unlockedAt": _to_iso(row["unlocked_at"]),
+                "theme": _resolve_theme(
+                    str(row["code"]), str(row["name"]), int(row["id"])
+                ),
             }
             for row in rows
             if row.get("id") is not None

@@ -11,6 +11,7 @@ class NewlyUnlockedBadgeItem(BaseModel):
     badgeName: str
     iconUrl: str
     description: str
+    theme: str = "star"
 
 
 class BadgeCheckUnlockResponseData(BaseModel):
@@ -25,6 +26,7 @@ class BadgeCollectionItem(BaseModel):
     isUnlocked: bool
     isDisplayed: bool
     unlockedAt: Optional[str] = None
+    theme: str = "star"
 
 
 class BadgeListResponseData(BaseModel):
@@ -37,4 +39,4 @@ class BadgeDisplayRequestData(BaseModel):
 
 class BadgeDisplayResponseData(BaseModel):
     badgeIds: List[int]
-    
+
