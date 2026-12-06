@@ -1,4 +1,4 @@
-from typing import Callable, Optional
+from typing import Callable, List, Optional
 import requests
 from PySide6.QtCore import QObject, QThread, Signal
 
@@ -6,7 +6,7 @@ from api_client import ClientPayloadBuilder
 
 
 class APIWorker(QThread):
-    # Signal trả về dict JSON từ Server (cả 200 OK và JSON lỗi nghiệp vụ 401/422)
+    # Signal trả về dict JSON từ Server (cả 200 OK và JSON lỗi nghiệp vụ 400/401/422)
     response_signal = Signal(dict)
 
     # Signal trả về chuỗi thông báo lỗi khi mất mạng, timeout hoặc server sập
@@ -38,7 +38,6 @@ class APIWorker(QThread):
                 timeout=self.timeout,
             )
 
-            # Thử đọc JSON trước (vì Server trả chuẩn JSON cho cả 200, 401, 422)
             body = None
             try:
                 body = response.json()
@@ -62,22 +61,28 @@ class APIWorker(QThread):
                 self.response_signal.emit(err_payload)
                 return
 
-            if response.status_code == 422 and isinstance(body, dict):
+            if response.status_code in (400, 422) and isinstance(body, dict):
                 self.response_signal.emit(body)
                 return
 
             response.raise_for_status()
 
             if not isinstance(body, dict):
-                self.error_signal.emit("Dữ liệu phản hồi từ máy chủ không đúng định dạng JSON.")
+                self.error_signal.emit(
+                    "Dữ liệu phản hồi từ máy chủ không đúng định dạng JSON."
+                )
                 return
 
             self.response_signal.emit(body)
 
         except requests.exceptions.ConnectionError:
-            self.error_signal.emit("Mất kết nối mạng hoặc không thể kết nối đến máy chủ.")
+            self.error_signal.emit(
+                "Mất kết nối mạng hoặc không thể kết nối đến máy chủ."
+            )
         except requests.exceptions.Timeout:
-            self.error_signal.emit("Máy chủ không phản hồi (Timeout). Đã hủy thao tác hiện tại.")
+            self.error_signal.emit(
+                "Máy chủ không phản hồi (Timeout). Đã hủy thao tác hiện tại."
+            )
         except requests.exceptions.RequestException as e:
             self.error_signal.emit(f"Lỗi gọi API: {str(e)}")
 
@@ -85,8 +90,7 @@ class APIWorker(QThread):
 class APIRequestManager(QObject):
     """
     Quản lý nhiều QThread chạy song song an toàn cho giao diện PySide6.
-    Tránh lỗi 'QThread: Destroyed while thread is still running' khi đồng hồ Pomodoro
-    đang đếm ngược và người dùng gọi liên tiếp nhiều API (Pause/Stop/Sync/Note...).
+    Tránh lỗi 'QThread: Destroyed while thread is still running' khi gọi liên tiếp nhiều API.
     """
 
     def __init__(self, parent: Optional[QObject] = None):
@@ -130,6 +134,120 @@ class APIRequestManager(QObject):
         self._active_workers.append(worker)
         worker.start()
         return worker
+
+    # --- Helper Cụm 3: Badge & Achievement (UC17, UC28, UC29) ---
+    @staticmethod
+    def extract_displayed_badges(badge_list_response: dict) -> List[dict]:
+        """Lọc nhanh danh sách huy hiệu đang trưng bày (isDisplayed=True) cho màn hình Profile."""
+        if not badge_list_response.get("success"):
+            return []
+        badges_data = (badge_list_response.get("data") or {}).get("badges") or []
+        return [item for item in badges_data if item.get("isDisplayed")]
+
+    def check_badge_unlock(
+        self,
+        token: str,
+        session_id: Optional[int] = None,
+        on_response: Optional[Callable[[dict], None]] = None,
+        on_new_badges_unlocked: Optional[Callable[[List[dict]], None]] = None,
+        on_error: Optional[Callable[[str], None]] = None,
+        on_unauthorized: Optional[Callable[[dict], None]] = None,
+    ) -> APIWorker:
+        req_id = ClientPayloadBuilder.next_request_id()
+        payload = ClientPayloadBuilder.build_badge_check_unlock_payload(
+            req_id, session_id
+        )
+
+        def _handle_badge_response(res: dict):
+            if on_response:
+                on_response(res)
+            if on_new_badges_unlocked and res.get("success"):
+                badges_data = (res.get("data") or {}).get("newlyUnlockedBadges") or []
+                if badges_data:
+                    on_new_badges_unlocked(badges_data)
+
+        return self.send(
+            payload=payload,
+            token=token,
+            on_response=_handle_badge_response,
+            on_error=on_error,
+            on_unauthorized=on_unauthorized,
+        )
+
+    def get_badge_list(
+        self,
+        token: str,
+        on_response: Optional[Callable[[dict], None]] = None,
+        on_error: Optional[Callable[[str], None]] = None,
+        on_unauthorized: Optional[Callable[[dict], None]] = None,
+    ) -> APIWorker:
+        req_id = ClientPayloadBuilder.next_request_id()
+        payload = ClientPayloadBuilder.build_badge_list_payload(req_id)
+        return self.send(
+            payload=payload,
+            token=token,
+            on_response=on_response,
+            on_error=on_error,
+            on_unauthorized=on_unauthorized,
+        )
+
+    def set_displayed_badges(
+        self,
+        token: str,
+        badge_ids: List[int],
+        on_response: Optional[Callable[[dict], None]] = None,
+        on_error: Optional[Callable[[str], None]] = None,
+        on_unauthorized: Optional[Callable[[dict], None]] = None,
+    ) -> APIWorker:
+        req_id = ClientPayloadBuilder.next_request_id()
+        payload = ClientPayloadBuilder.build_badge_display_payload(req_id, badge_ids)
+        return self.send(
+            payload=payload,
+            token=token,
+            on_response=on_response,
+            on_error=on_error,
+            on_unauthorized=on_unauthorized,
+        )
+
+    def stop_pomodoro_and_check_badges(
+        self,
+        token: str,
+        session_id: int,
+        on_stop_response: Optional[Callable[[dict], None]] = None,
+        on_badge_response: Optional[Callable[[dict], None]] = None,
+        on_new_badges_unlocked: Optional[Callable[[List[dict]], None]] = None,
+        on_error: Optional[Callable[[str], None]] = None,
+        on_unauthorized: Optional[Callable[[dict], None]] = None,
+    ) -> APIWorker:
+        """
+        Kết thúc phiên Pomodoro (UC1) rồi tự động gọi BADGE_CHECK_UNLOCK (UC17).
+        Chỉ gọi callback on_new_badges_unlocked khi có ít nhất 1 huy hiệu mới.
+        """
+        req_id = ClientPayloadBuilder.next_request_id()
+        stop_payload = ClientPayloadBuilder.build_pomodoro_stop_payload(
+            req_id, session_id
+        )
+
+        def _after_stop(res: dict):
+            if on_stop_response:
+                on_stop_response(res)
+            if res.get("success"):
+                self.check_badge_unlock(
+                    token=token,
+                    session_id=session_id,
+                    on_response=on_badge_response,
+                    on_new_badges_unlocked=on_new_badges_unlocked,
+                    on_error=on_error,
+                    on_unauthorized=on_unauthorized,
+                )
+
+        return self.send(
+            payload=stop_payload,
+            token=token,
+            on_response=_after_stop,
+            on_error=on_error,
+            on_unauthorized=on_unauthorized,
+        )
 
     def _cleanup(self, worker: APIWorker):
         if worker in self._active_workers:

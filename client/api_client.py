@@ -4,11 +4,12 @@ from typing import List, Optional
 
 class ClientPayloadBuilder:
     """Class hỗ trợ tạo cấu trúc JSON chuẩn và URL trước khi đưa vào QThread"""
+
     BASE_URL = "https://nt106-r11-nhom15.onrender.com"
     _req_counter = itertools.count(1000)
 
     ENDPOINTS = {
-        # Auth & Profile (giữ nguyên)
+        # Auth & Profile (UC22 - UC27)
         "AUTH_REGISTER": "/api/auth/register",
         "AUTH_LOGIN": "/api/auth/login",
         "AUTH_LOGOUT": "/api/auth/logout",
@@ -47,7 +48,10 @@ class ClientPayloadBuilder:
         "STATISTIC_GET_CHART": "/api/statistic/view",
         # UC18: Score & GPA
         "SCORE_ESTIMATE_GPA": "/api/score/estimate",
-
+        # UC17, UC28, UC29: Badge & Achievement
+        "BADGE_CHECK_UNLOCK": "/api/badge/check-unlock",
+        "BADGE_GET_LIST": "/api/badge/list",
+        "BADGE_SET_DISPLAY": "/api/badge/display",
     }
 
     @classmethod
@@ -60,13 +64,13 @@ class ClientPayloadBuilder:
 
     @staticmethod
     def build_auth_header(token: str) -> dict:
-        """Dùng cho mọi API cần Header có Bearer Token (UC1-UC12, UC24-UC27)"""
+        """Dùng cho mọi API cần Header có Bearer Token"""
         return {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {token}",
         }
 
-    # --- Auth & Profile (giữ nguyên cho login.py / register.py / profile.py) ---
+    # --- Auth & Profile (UC22 - UC27) ---
     @staticmethod
     def build_register_payload(
         req_id: int, username: str, password: str, display_name: str
@@ -359,7 +363,8 @@ class ClientPayloadBuilder:
                 "onlyDueNow": only_due_now,
             },
         }
-# --- UC13 - UC15: Study Plan ---
+
+    # --- UC13 - UC15: Study Plan ---
     @staticmethod
     def build_plan_list_payload(req_id: int) -> dict:
         return {
@@ -444,3 +449,34 @@ class ClientPayloadBuilder:
     build_statistic_chart_payload = build_statistic_view_payload
     build_score_estimate_gpa_payload = build_score_estimate_payload
 
+    # --- UC17, UC28, UC29: Badge & Achievement ---
+    @staticmethod
+    def build_badge_check_unlock_payload(
+        req_id: int, session_id: Optional[int] = None
+    ) -> dict:
+        data: dict = {"sessionId": session_id} if session_id is not None else {}
+        return {
+            "action": "BADGE_CHECK_UNLOCK",
+            "requestId": req_id,
+            "data": data,
+        }
+
+    @staticmethod
+    def build_badge_list_payload(req_id: int) -> dict:
+        return {
+            "action": "BADGE_GET_LIST",
+            "requestId": req_id,
+            "data": {},
+        }
+
+    @staticmethod
+    def build_badge_display_payload(
+        req_id: int, badge_ids: List[int]
+    ) -> dict:
+        return {
+            "action": "BADGE_SET_DISPLAY",
+            "requestId": req_id,
+            "data": {"badgeIds": badge_ids},
+        }
+
+    build_badge_set_display_payload = build_badge_display_payload
