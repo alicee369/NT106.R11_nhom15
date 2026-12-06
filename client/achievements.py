@@ -257,10 +257,10 @@ class AchievementsWindow(QWidget):
         
         self.setStyleSheet("background-color: #0B1020;")
         self._build_ui()
-        #self.load_badges_from_api()
+        self.load_badges_from_api()
 
-        self.render_badges(STATIC_BADGES) # dùng để test tĩnh
-        self.badges_loaded.emit(STATIC_BADGES)
+        #self.render_badges(STATIC_BADGES) # dùng để test tĩnh
+        #self.badges_loaded.emit(STATIC_BADGES)
 
     def _build_ui(self):
         root = QVBoxLayout(self)
