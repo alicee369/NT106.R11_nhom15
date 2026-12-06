@@ -224,7 +224,7 @@ class PomodoroWindow(QWidget):
                 idx = self.plan_combo.findData(current_plan_id)
                 if idx >= 0:
                     self.plan_combo.setCurrentIndex(idx)
-                    
+
         def on_failed(_response):
             self.status_label.setText("Không thể tải danh sách kế hoạch!")
         self.send_api(
@@ -288,6 +288,8 @@ class PomodoroWindow(QWidget):
 
         focus = self.focus_spin.value()
         rest = self.break_spin.value()
+        
+        # Lấy planId từ ComboBox (nếu chọn "Không chọn" thì trả về None)
         selected_plan_id = self.plan_combo.currentData()
 
         self.start_button.setEnabled(False)
@@ -295,14 +297,16 @@ class PomodoroWindow(QWidget):
 
         def success(response):
             data = response.get("data") or {}
-            self.session_id = data.get("sessionId")
+            session_id = data.get("sessionId")
 
-            if self.session_id is None:
+            if session_id is None:
                 self.start_button.setEnabled(True)
                 self.status_label.setText("Máy chủ không trả về sessionId.")
-                QMessageBox.warning( self, "Lỗi dữ liệu", "Phản hồi POMODORO_START không có sessionId.")
+                QMessageBox.warning(self, "Lỗi dữ liệu", "Phản hồi POMODORO_START không có sessionId.")
                 return
 
+            # Cập nhật trạng thái khi thành công
+            self.session_id = session_id
             self.focus_minutes = focus
             self.break_minutes = rest
             self.current_phase = "FOCUS"
@@ -310,7 +314,7 @@ class PomodoroWindow(QWidget):
             self.timer_state = "RUNNING"
             self.timer.start()
 
-            self.status_label.setText( response.get("message") or "Phiên học đang chạy.")
+            self.status_label.setText(response.get("message") or "Phiên học đang chạy.")
             self.update_time_label()
             self.refresh_controls()
 
@@ -318,14 +322,18 @@ class PomodoroWindow(QWidget):
             self.start_button.setEnabled(True)
             self.status_label.setText("Không thể bắt đầu phiên học.")
 
+        # Sử dụng Builder chuẩn của nhóm để tạo dữ liệu (tránh tự viết dict)
+        payload = ClientPayloadBuilder.build_pomodoro_start_payload(
+            req_id=ClientPayloadBuilder.next_request_id(),
+            focus_minutes=focus,
+            break_minutes=rest,
+            plan_id=selected_plan_id
+        )
+
         self.send_api(
             "/api/pomodoro/start",
             "POMODORO_START",
-            {
-                "planId": selected_plan_id,
-                "focusMinutes": focus,
-                "breakMinutes": rest
-            },
+            payload["data"], # Chỉ lấy cục data từ Builder
             success,
             error
         )
