@@ -108,7 +108,7 @@ def stop_session(session: Session, user_id: int, session_id: int) -> Optional[di
     record["end_time"] = now
 
     # Lưu lịch sử phiên học xuống bảng pomo_session trên Supabase
-    duration_min = max(0, record["accumulated_seconds"] // 60)
+    duration_min = max(0, (record["accumulated_seconds"] + 5) // 60)
     try:
         pomo_crud.create_pomo_session(
             session=session,
