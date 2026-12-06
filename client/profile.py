@@ -2,7 +2,7 @@ import random
 from api_worker import APIWorker
 from api_client import ClientPayloadBuilder
 from update_profile import EditProfileWindow # tích hợp gd upadte_profile
-
+from achievements import MedallionCanvas
 from PySide6.QtWidgets import (
     QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout,
     QFrame, QGridLayout, QMessageBox, QInputDialog, QLineEdit
@@ -49,9 +49,17 @@ class ProfileWindow(QWidget):
         self.full_name = QLabel("Đang tải thông tin...", objectName="fullName")
         user_info_layout.addWidget(self.full_name)
         user_info_layout.addWidget(QLabel("Thành viên StudyManagement", objectName="userRole"))
+
+        self.badges_layout = QHBoxLayout()
+        self.badges_layout.setSpacing(10)
+        self.badges_layout.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        user_info_layout.addLayout(self.badges_layout)
+        
         user_info_layout.addWidget(QLabel("Hồ sơ người dùng", objectName="profileNote"))
         user_info_layout.addStretch()
 
+        
+                                   
         profile_layout.addWidget(self.avatar)
         profile_layout.addLayout(user_info_layout)
         profile_layout.addStretch()
@@ -274,3 +282,20 @@ class ProfileWindow(QWidget):
         self.logout_worker.response_signal.connect(on_logout_success)
         self.logout_worker.error_signal.connect(lambda err: QMessageBox.critical(self, "Lỗi mạng", err))
         self.logout_worker.start()
+
+    def update_badges(self, all_badges: list[dict]):
+        """Tự động chạy khi Achievements phát tín hiệu"""
+        displayed = [b for b in all_badges if b.get("isDisplayed") is True]
+        
+        while self.badges_layout.count():
+            item = self.badges_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+        for badge in displayed:
+            theme = badge.get("theme", "star")
+            icon_widget = MedallionCanvas(theme=theme, is_unlocked=True, size=45)
+            self.badges_layout.addWidget(icon_widget)
+
+        self.badges_layout.addStretch()
+        

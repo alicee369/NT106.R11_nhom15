@@ -16,6 +16,7 @@ from reminders import RemindersWindow
 from datetime import datetime, timezone, timedelta
 from goals import GoalsWindow
 from statistics import StatisticsWindow
+from achievements import AchievementsWindow
 
 # Trang khung tạm cho các chức năng chưa ghép UI hoàn chỉnh để dễ nối tiếp UC
 class PlaceholderPage(QWidget):
@@ -173,14 +174,8 @@ class MainMenuPage(QWidget):
         # Tự làm mới biểu đồ thống kê khi phiên Pomodoro kết thúc
         self.pomodoro_page.session_stop.connect(lambda _data: self.statistic_page.load_chart())
 
-        self._register_page(
-            "achievements",
-            PlaceholderPage(
-                title="Thành tựu & Huy hiệu",
-                subtitle="Xem bộ sưu tập huy hiệu và chọn huy hiệu trưng bày trên hồ sơ.",
-                uc_tag="UC17, UC28 – UC29",
-            ),
-        )
+        self.achievements_page = AchievementsWindow(self.token)
+        self._register_page("achievements", self.achievements_page)
 
         self._register_page(
             "community",
@@ -199,6 +194,10 @@ class MainMenuPage(QWidget):
         self.reminders_page = RemindersWindow(self.token)
         self.reminders_page.config_updated.connect(self._on_reminder_config_changed)
         self._register_page("reminders", self.reminders_page)
+
+        self.achievements_page.badges_loaded.connect(
+            self.profile_window.update_badges
+        )
 
     def switch_page(self, key: str):
         target = self.pages.get(key)
@@ -449,24 +448,6 @@ class MainWindow(QWidget):
             on_stop_success,
             on_stop_error
         )
-
-    # def on_logged_out(self):
-    #     # Nhận tín hiệu emit ở profile.py và xóa thông tin đăng nhập
-    #     self.login_page.username_input.clear()
-    #     self.login_page.password_input.clear()
-
-    #     # Quay về login page
-    #     self.stacked_widget.setCurrentIndex(0)
-    #     self.resize(960, 600)
-    #     self.center_window()
-
-    # def on_account_deleted(self):
-    #     self.login_page.username_input.clear()
-    #     self.login_page.password_input.clear()
-        
-    #     self.stacked_widget.setCurrentIndex(0)
-    #     self.resize(960, 600)
-    #     self.center_window()
 
     # Xử lý lỗi để tự động canh cửa sổ ra center màn hình
     def center_window(self):
