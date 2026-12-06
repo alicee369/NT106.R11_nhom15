@@ -6,7 +6,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QGridLayout, QHBoxLayout, QLabel, 
-    QMainWindow, QScrollArea, QVBoxLayout, QWidget
+    QMainWindow, QScrollArea, QVBoxLayout, QWidget, QPushButton, QCheckBox, QMessageBox 
 )
 from api_client import ClientPayloadBuilder
 from api_worker import APIRequestManager
@@ -125,6 +125,16 @@ class BadgeItem(QWidget):
         
         badge_date.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(badge_date)
+
+        self.checkbox = QCheckBox("Chọn trưng bày")
+        self.checkbox.setStyleSheet("color: #C4B5FD; font-size: 13px; background: transparent;")
+        
+        if self.is_unlocked:
+            self.checkbox.setChecked(bool(badge.get("isDisplayed", False)))
+            self.checkbox.setProperty("badgeId", badge.get("badgeId")) # Lưu ID vào checkbox
+            layout.addWidget(self.checkbox, alignment=Qt.AlignmentFlag.AlignCenter)
+        else:
+            self.checkbox.hide()
 
     def _build_badge_art(self):
         size = 110  
@@ -247,10 +257,10 @@ class AchievementsWindow(QWidget):
         
         self.setStyleSheet("background-color: #0B1020;")
         self._build_ui()
-        self.load_badges_from_api()
+        #self.load_badges_from_api()
 
-        #self.render_badges(STATIC_BADGES) // dùng để test tĩnh
-        #self.badges_loaded.emit(STATIC_BADGES)
+        self.render_badges(STATIC_BADGES) # dùng để test tĩnh
+        self.badges_loaded.emit(STATIC_BADGES)
 
     def _build_ui(self):
         root = QVBoxLayout(self)
@@ -281,6 +291,22 @@ class AchievementsWindow(QWidget):
         header_row.addLayout(title_box)
         header_row.addStretch()
         header_row.addWidget(self.counter, alignment=Qt.AlignmentFlag.AlignVCenter)
+
+        self.btn_save = QPushButton("Lưu thay đổi")
+        self.btn_save.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_save.setStyleSheet("""
+            QPushButton { 
+                background-color: #6D3CCB; color: white; 
+                border-radius: 8px; padding: 8px 16px; 
+                font-weight: bold; border: 1px solid #8055D9;
+            }
+            QPushButton:hover { background-color: #7C4FE0; }
+        """)
+        self.btn_save.clicked.connect(self.save_displayed_badges)
+        
+        header_row.addSpacing(10)
+        header_row.addWidget(self.btn_save, alignment=Qt.AlignmentFlag.AlignVCenter)
+        
         root.addLayout(header_row)
 
         scroll = QScrollArea()
@@ -333,4 +359,55 @@ class AchievementsWindow(QWidget):
         for idx, badge in enumerate(badges):
             item = BadgeItem(badge)
             self.grid.addWidget(item, idx // cols, idx % cols)
+    def save_displayed_badges(self):
+        """Thu thập các ID đã tick và gửi API lưu trưng bày"""
+        selected_ids = []
+        
+        # Quét qua lưới để tìm các checkbox đang được tick
+        for i in range(self.grid.count()):
+            widget = self.grid.itemAt(i).widget()
+            if isinstance(widget, BadgeItem) and hasattr(widget, "checkbox"):
+                # Chỉ lấy những checkbox hiển thị (đã mở khóa) và đang được check
+                if widget.checkbox.isVisible() and widget.checkbox.isChecked():
+                    badge_id = widget.checkbox.property("badgeId")
+                    if badge_id is not None:
+                        selected_ids.append(badge_id)
 
+        # Chặn ở UI trước khi gửi API (tối đa 3)
+        if len(selected_ids) > 3:
+            QMessageBox.warning(self, "Lỗi", "Chỉ được chọn tối đa 3 huy hiệu trưng bày!")
+            return
+
+        # Gọi API (Dùng payload builder của Lam)
+        payload = ClientPayloadBuilder.build_badge_set_display_payload(
+            req_id=ClientPayloadBuilder.next_request_id(),
+            badge_ids=selected_ids
+        )
+        
+        self.btn_save.setEnabled(False)
+        self.btn_save.setText("Đang lưu...")
+        
+        self.api.send(
+            payload=payload,
+            token=self.token,
+            on_response=self._on_save_response,
+            on_error=self._on_save_error
+        )
+
+    def _on_save_response(self, resp: dict):
+        self.btn_save.setEnabled(True)
+        self.btn_save.setText("Lưu thay đổi")
+        
+        if resp.get("success"):
+            QMessageBox.information(self, "Thành công", "Đã cập nhật huy hiệu trưng bày.")
+            # Load lại API để cập nhật UI (Tick lại đúng các ô) và tự động phát Signal sang Profile
+            self.load_badges_from_api() 
+        else:
+            # Bắt lỗi BADGE_LIMIT_EXCEEDED từ Backend của Mẫn
+            msg = resp.get("message", "Có lỗi xảy ra khi lưu.")
+            QMessageBox.warning(self, "Lỗi", msg)
+
+    def _on_save_error(self, error_msg: str):
+        self.btn_save.setEnabled(True)
+        self.btn_save.setText("Lưu thay đổi")
+        QMessageBox.warning(self, "Lỗi kết nối", error_msg)
