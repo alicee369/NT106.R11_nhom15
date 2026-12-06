@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from dependencies import AuthError
 from routers import (
     auth,
+    badge,
     note,
     plan,
     pomodoro,
@@ -19,14 +20,13 @@ from routers import (
 # Khởi tạo Server
 app = FastAPI(title="app quản lí học tập API - NT106")
 
-app.add_middleware(
-    CORSMiddleware,  # type: ignore
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
+cors_options = {
+    "allow_origins": ["*"],
+    "allow_credentials": True,
+    "allow_methods": ["*"],
+    "allow_headers": ["*"],
+}
+app.add_middleware(CORSMiddleware, **cors_options)  # type: ignore
 
 @app.exception_handler(AuthError)
 async def auth_error_handler(request: Request, exc: AuthError):
@@ -109,6 +109,18 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
                 "data": None,
             },
         )
+    if path.endswith("/api/badge/display"):
+        return JSONResponse(
+            status_code=400,
+            content={
+                "action": "BADGE_SET_DISPLAY",
+                "requestId": request_id,
+                "success": False,
+                "errorCode": "BADGE_LIMIT_EXCEEDED",
+                "message": "Vượt quá số lượng huy hiệu hoặc chưa sở hữu.",
+                "data": None,
+            },
+        )
 
     # Giữ nguyên chuẩn cũ cho Auth, Profile và UC1-UC12
     return JSONResponse(
@@ -138,4 +150,8 @@ app.include_router(reminder.router)
 app.include_router(plan.router)
 app.include_router(statistic.router)
 app.include_router(score.router)
-# Chạy server: uvicorn main:app --reload 
+
+# Gộp API Cụm 3: Badge & Achievement (UC17, UC28, UC29)
+app.include_router(badge.router)
+# Chạy server: uvicorn main:app --reload
+
