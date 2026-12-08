@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 from api_client import ClientPayloadBuilder
 from api_worker import APIRequestManager
+from badge_display_bar import BadgeDisplayBar
 
 # DÙNG ĐỂ TEST TĨNH, KHI KHÔNG CÓ DATABASE
 STATIC_BADGES: list[dict[str, Any]] = [
@@ -86,6 +87,8 @@ def format_date_dd_mm_yyyy(raw_date: Any) -> str:
         return text.split("T")[0].split(" ")[0]
 
 class BadgeItem(QWidget):
+    checkbox_toggled = Signal (int, bool)
+
     def __init__(self, badge: dict[str, Any], parent: QWidget | None = None):
         super().__init__(parent)
         self.badge = badge
@@ -132,10 +135,16 @@ class BadgeItem(QWidget):
         if self.is_unlocked:
             self.checkbox.setChecked(bool(badge.get("isDisplayed", False)))
             self.checkbox.setProperty("badgeId", badge.get("badgeId")) # Lưu ID vào checkbox
+            # Nối sk click vào signal
+            self.checkbox.toggled.connect(self._on_checkbox_clicked)
             layout.addWidget(self.checkbox, alignment=Qt.AlignmentFlag.AlignCenter)
         else:
             self.checkbox.hide()
-
+    
+    def _on_checkbox_clicked(self, checked):
+        badge_id = self.checkbox.property("badgeId")
+        if badge_id is not None:
+            self.checkbox_toggled.emit(badge_id, checked)
     def _build_badge_art(self):
         size = 110  
         icon_url = str(self.badge.get("iconUrl") or "").strip()
@@ -291,23 +300,14 @@ class AchievementsWindow(QWidget):
         header_row.addLayout(title_box)
         header_row.addStretch()
         header_row.addWidget(self.counter, alignment=Qt.AlignmentFlag.AlignVCenter)
-
-        self.btn_save = QPushButton("Lưu thay đổi")
-        self.btn_save.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_save.setStyleSheet("""
-            QPushButton { 
-                background-color: #6D3CCB; color: white; 
-                border-radius: 8px; padding: 8px 16px; 
-                font-weight: bold; border: 1px solid #8055D9;
-            }
-            QPushButton:hover { background-color: #7C4FE0; }
-        """)
-        self.btn_save.clicked.connect(self.save_displayed_badges)
-        
-        header_row.addSpacing(10)
-        header_row.addWidget(self.btn_save, alignment=Qt.AlignmentFlag.AlignVCenter)
-        
+    
         root.addLayout(header_row)
+
+        # THAY THẾ NÚT LƯU TỰ CHẾ BẰNG THANH CỦA MẪN
+        self.display_bar = BadgeDisplayBar(self.token)
+        self.display_bar.display_saved.connect(lambda _: self.load_badges_from_api())
+        self.display_bar.selection_reverted.connect(self._on_selection_reverted)
+        root.addWidget(self.display_bar)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -323,6 +323,16 @@ class AchievementsWindow(QWidget):
 
         scroll.setWidget(self.grid_host)
         root.addWidget(scroll, stretch=1)
+
+    def _on_selection_reverted(self, saved_ids: list):
+        # Nếu lưu thất bại, hoàn tác lại các checkbox trên UI
+        for i in range(self.grid.count()):
+            widget = self.grid.itemAt(i).widget()
+            if isinstance(widget, BadgeItem):
+                b_id = widget.checkbox.property("badgeId")
+                widget.checkbox.blockSignals(True)
+                widget.checkbox.setChecked(b_id in saved_ids)
+                widget.checkbox.blockSignals(False)
 
     def load_badges_from_api(self):
         payload = ClientPayloadBuilder.build_badge_list_payload(
@@ -355,59 +365,24 @@ class AchievementsWindow(QWidget):
         unlocked_count = sum(1 for b in badges if b.get("isUnlocked"))
         self.counter.setText(f"{unlocked_count} / {len(badges)} đã mở khóa")
 
+        # CẬP NHẬT THANH CỦA MẪN
+        self.display_bar.sync_from_badges(badges)
+
         cols = 3
         for idx, badge in enumerate(badges):
             item = BadgeItem(badge)
+            item.checkbox_toggled.connect(self._handle_toggle) # Nối tín hiệu tick checkbox với logic kiểm tra của Mẫn
             self.grid.addWidget(item, idx // cols, idx % cols)
-    def save_displayed_badges(self):
-        """Thu thập các ID đã tick và gửi API lưu trưng bày"""
-        selected_ids = []
-        
-        # Quét qua lưới để tìm các checkbox đang được tick
-        for i in range(self.grid.count()):
-            widget = self.grid.itemAt(i).widget()
-            if isinstance(widget, BadgeItem) and hasattr(widget, "checkbox"):
-                # Chỉ lấy những checkbox hiển thị (đã mở khóa) và đang được check
-                if widget.checkbox.isVisible() and widget.checkbox.isChecked():
-                    badge_id = widget.checkbox.property("badgeId")
-                    if badge_id is not None:
-                        selected_ids.append(badge_id)
 
-        # Chặn ở UI trước khi gửi API (tối đa 3)
-        if len(selected_ids) > 3:
-            QMessageBox.warning(self, "Lỗi", "Chỉ được chọn tối đa 3 huy hiệu trưng bày!")
-            return
-
-        # Gọi API (Dùng payload builder của Lam)
-        payload = ClientPayloadBuilder.build_badge_set_display_payload(
-            req_id=ClientPayloadBuilder.next_request_id(),
-            badge_ids=selected_ids
-        )
-        
-        self.btn_save.setEnabled(False)
-        self.btn_save.setText("Đang lưu...")
-        
-        self.api.send(
-            payload=payload,
-            token=self.token,
-            on_response=self._on_save_response,
-            on_error=self._on_save_error
-        )
-
-    def _on_save_response(self, resp: dict):
-        self.btn_save.setEnabled(True)
-        self.btn_save.setText("Lưu thay đổi")
-        
-        if resp.get("success"):
-            QMessageBox.information(self, "Thành công", "Đã cập nhật huy hiệu trưng bày.")
-            # Load lại API để cập nhật UI (Tick lại đúng các ô) và tự động phát Signal sang Profile
-            self.load_badges_from_api() 
-        else:
-            # Bắt lỗi BADGE_LIMIT_EXCEEDED từ Backend của Mẫn
-            msg = resp.get("message", "Có lỗi xảy ra khi lưu.")
-            QMessageBox.warning(self, "Lỗi", msg)
-
-    def _on_save_error(self, error_msg: str):
-        self.btn_save.setEnabled(True)
-        self.btn_save.setText("Lưu thay đổi")
-        QMessageBox.warning(self, "Lỗi kết nối", error_msg)
+    def _handle_toggle(self, badge_id: int, checked: bool):
+        # Gọi hàm kiểm tra giới hạn của Mẫn
+        success = self.display_bar.handle_card_toggle(badge_id, checked)
+        if not success:
+            # Nếu bên Mẫn báo False (quá 3 cái hoặc chưa mở khóa), gỡ tick trên UI
+            for i in range(self.grid.count()):
+                widget = self.grid.itemAt(i).widget()
+                if isinstance(widget, BadgeItem) and widget.checkbox.property("badgeId") == badge_id:
+                    widget.checkbox.blockSignals(True)
+                    widget.checkbox.setChecked(not checked) # Đảo ngược lại
+                    widget.checkbox.blockSignals(False)
+                    break
