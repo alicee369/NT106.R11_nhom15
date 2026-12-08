@@ -3,6 +3,7 @@ from typing import Dict, List, Optional
 
 from CRUD import pomo as pomo_crud
 from Models import PomodoroSettings
+from services import badge_service
 from sqlmodel import Session
 
 # Trạng thái phiên đang chạy (RUNNING/PAUSED) và cờ Mini-player tạm giữ trên RAM
@@ -125,7 +126,18 @@ def stop_session(session: Session, user_id: int, session_id: int) -> Optional[di
             plan_id=None,
         )
 
-    newly_unlocked_badges: List[dict] = []
+    # Kiểm tra & mở khóa huy hiệu ngay sau khi lưu phiên học lên Supabase
+    unlock_res = badge_service.check_and_unlock(
+        session=session,
+        user_id=user_id,
+        session_id=session_id,
+        cache_for_followup=True,
+    )
+    newly_unlocked_badges: List[dict] = [
+        {**item, "isUnlocked": True}
+        for item in unlock_res["newlyUnlockedBadges"]
+    ]
+
     return {
         "plannedDurationSeconds": record["focus_minutes"] * 60,
         "actualDurationSeconds": record["accumulated_seconds"],
@@ -166,3 +178,5 @@ def sync_miniplayer_preference(
     session: Session, user_id: int, is_mini_player: bool
 ) -> None:
     _miniplayer[user_id] = is_mini_player
+
+    

@@ -18,7 +18,8 @@ class BadgeItem(BaseModel):
     badgeName: str
     iconUrl: str
     description: str
-    isUnlocked: bool
+    isUnlocked: bool = True
+    theme: str = "star"
 
 
 class PomodoroStartResponseData(BaseModel):
@@ -47,3 +48,4 @@ class PomodoroSettingsData(BaseModel):
 # --- UC3 ---
 class MiniPlayerPreferenceData(BaseModel):
     isMiniPlayer: bool
+
