@@ -18,6 +18,7 @@ from goals import GoalsWindow
 from statistics import StatisticsWindow
 from achievements import AchievementsWindow
 from badge_unlock_dialog import show_unlock_popup_if_needed
+from community import CommunityWindow
 
 # Trang khung tạm cho các chức năng chưa ghép UI hoàn chỉnh để dễ nối tiếp UC
 class PlaceholderPage(QWidget):
@@ -178,14 +179,8 @@ class MainMenuPage(QWidget):
         self.achievements_page = AchievementsWindow(self.token)
         self._register_page("achievements", self.achievements_page)
 
-        self._register_page(
-            "community",
-            PlaceholderPage(
-                title="Nhóm học tập & Bảng xếp hạng",
-                subtitle="Tạo mã mời, tham gia nhóm học tập và xem bảng xếp hạng.",
-                uc_tag="UC19 – UC21",
-            ),
-        )
+        self.community_page = CommunityWindow(self.token)
+        self._register_page("community", self.community_page)
 
         self.profile_window = ProfileWindow(self.token)
         self.profile_window.logged_out.connect(self.logged_out.emit)
@@ -212,6 +207,10 @@ class MainMenuPage(QWidget):
 
         for nav_key, btn in self.nav_buttons.items():
             btn.setChecked(nav_key == key)
+
+        if key == "community" and hasattr(self, "community_page"): # Tự update dl
+            self.community_page.leaderboard_page._load_leaderboard()
+            self.community_page.group_page._load_plans()
 
         active_btn = self.nav_buttons.get(key)
         if active_btn is not None:
