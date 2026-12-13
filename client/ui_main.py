@@ -17,6 +17,8 @@ from datetime import datetime, timezone, timedelta
 from goals import GoalsWindow
 from statistics import StatisticsWindow
 from achievements import AchievementsWindow
+from badge_unlock_dialog import show_unlock_popup_if_needed
+from community import CommunityWindow
 
 # Trang khung tạm cho các chức năng chưa ghép UI hoàn chỉnh để dễ nối tiếp UC
 class PlaceholderPage(QWidget):
@@ -177,14 +179,8 @@ class MainMenuPage(QWidget):
         self.achievements_page = AchievementsWindow(self.token)
         self._register_page("achievements", self.achievements_page)
 
-        self._register_page(
-            "community",
-            PlaceholderPage(
-                title="Nhóm học tập & Bảng xếp hạng",
-                subtitle="Tạo mã mời, tham gia nhóm học tập và xem bảng xếp hạng.",
-                uc_tag="UC19 – UC21",
-            ),
-        )
+        self.community_page = CommunityWindow(self.token)
+        self._register_page("community", self.community_page)
 
         self.profile_window = ProfileWindow(self.token)
         self.profile_window.logged_out.connect(self.logged_out.emit)
@@ -212,6 +208,10 @@ class MainMenuPage(QWidget):
         for nav_key, btn in self.nav_buttons.items():
             btn.setChecked(nav_key == key)
 
+        if key == "community" and hasattr(self, "community_page"): # Tự update dl
+            self.community_page.leaderboard_page._load_leaderboard()
+            self.community_page.group_page._load_plans()
+
         active_btn = self.nav_buttons.get(key)
         if active_btn is not None:
             text = active_btn.text()
@@ -232,6 +232,48 @@ class MainMenuPage(QWidget):
         self.switch_page("pomodoro")
         self.pomodoro_page.show()
 
+    def _on_pomodoro_stopped(self, data: dict):
+        """Tự động chạy khi kết thúc phiên Pomodoro"""
+        # 1. Cập nhật lại biểu đồ thống kê
+        if hasattr(self, "statistic_page"):
+            self.statistic_page.load_chart()
+        
+        # 2. Gọi API kiểm tra mở khóa huy hiệu
+        session_id = data.get("sessionId")
+        if not session_id:
+            return
+
+        # Khởi tạo API Manager nếu chưa có
+        if not hasattr(self, "api_manager"):
+            from api_worker import APIRequestManager
+            self.api_manager = APIRequestManager(self)
+
+        from api_client import ClientPayloadBuilder
+        payload = ClientPayloadBuilder.build_badge_check_unlock_payload(
+            req_id=ClientPayloadBuilder.next_request_id(),
+            session_id=session_id
+        )
+        
+        self.api_manager.send(
+            payload=payload,
+            token=self.token,
+            on_response=self._on_badge_check_response,
+            on_error=lambda e: print("Lỗi check badge:", e)
+        )
+
+    def _on_badge_check_response(self, resp: dict):
+        if not resp.get("success"): return
+        
+        new_badges = resp.get("data", {}).get("newlyUnlockedBadges", [])
+        
+        # Bật Popup của Mẫn (Hàm này đã tự check mảng rỗng bên trong rồi)
+        popup_shown = show_unlock_popup_if_needed(self, new_badges)
+        
+        if popup_shown:
+            # Nếu có huy hiệu mới, load lại Bộ sưu tập để cập nhật trạng thái sáng màu
+            if hasattr(self, "achievements_page"):
+                self.achievements_page.load_badges_from_api()
+                
     def _on_reminder_config_changed(self, _new_config: dict):
             self.notified_events.clear()
             self._check_reminders()
