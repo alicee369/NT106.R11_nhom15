@@ -404,13 +404,15 @@ class LeaderboardPage(QWidget):
 
         header = QHBoxLayout()
         title_lay = QVBoxLayout()
+        title_lay.setSpacing(4)
+
         title = QLabel("Bảng xếp hạng")
-        title.setStyleSheet("color:#F8FAFC; font-size:22px; font-weight:bold;")
-        subtitle = QLabel("Xếp theo tổng thời gian học.")
-        subtitle.setStyleSheet("color:#94A3B8; font-size:12px;")
+        title.setObjectName("h1")
+        self.subtitle = QLabel("Xếp theo tổng thời gian học.")
+        self.subtitle.setObjectName("sub")
+
         title_lay.addWidget(title)
-        title_lay.addWidget(subtitle)
-        
+        title_lay.addWidget(self.subtitle)
         header.addLayout(title_lay)
         header.addStretch()
         header.addWidget(self._build_filter(), 0, Qt.AlignmentFlag.AlignTop)
@@ -431,6 +433,8 @@ class LeaderboardPage(QWidget):
         root.addWidget(self.scroll, 1)
 
         self.setStyleSheet("""
+            QLabel#h1 { color:#F1F5F9; font-size:26px; font-weight:700; background:transparent; }
+            QLabel#sub { color:#8B98B0; font-size:13px; background:transparent; }
             QFrame#podium1 { border-radius:16px; border:1px solid rgba(251,191,36,0.55); background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(251,191,36,0.18), stop:1 #141B2D); }
             QFrame#podium2 { border-radius:16px; border:1px solid rgba(203,213,225,0.40); background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(203,213,225,0.12), stop:1 #141B2D); }
             QFrame#podium3 { border-radius:16px; border:1px solid rgba(217,119,6,0.50); background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(217,119,6,0.15), stop:1 #141B2D); }
@@ -485,7 +489,7 @@ class LeaderboardPage(QWidget):
             payload=payload,
             token=self.token,
             on_response=self._on_api_response,
-            on_error=lambda e: self._render_data([], 0)
+            on_error=lambda e: (print("Leaderboard lỗi:", e), self._render_data([], 0))
         )
 
     def _on_api_response(self, resp: dict):
