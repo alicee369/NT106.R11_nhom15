@@ -1,4 +1,5 @@
 import itertools
+from time import time
 from typing import List, Optional
 
 
@@ -474,9 +475,7 @@ class ClientPayloadBuilder:
         }
 
     @staticmethod
-    def build_badge_display_payload(
-        req_id: int, badge_ids: List[int]
-    ) -> dict:
+    def build_badge_display_payload(req_id: int, badge_ids: List[int]) -> dict:
         return {
             "action": "BADGE_SET_DISPLAY",
             "requestId": req_id,
@@ -519,3 +518,30 @@ class ClientPayloadBuilder:
             "requestId": req_id,
             "data": {"inviteCode": invite_code},
         }
+
+    # UC21: Leaderboard
+    @staticmethod
+    def build_leaderboard_payload(
+        req_id: int, period: str = "ALL_TIME", limit: int = 50
+    ) -> dict:
+        return {
+            "action": "LEADERBOARD_GET",
+            "requestId": req_id,
+            "data": {
+                "period": period,
+                "limit": limit,
+            },
+        }
+
+    def get_leaderboard(self, period: str = "ALL_TIME", limit: int = 50) -> dict:
+        req_id = (
+            self._next_req_id()
+        )  # Đổi theo đúng cách lấy req_id ở các hàm trên trong APIClient
+        payload = ClientPayloadBuilder.build_leaderboard_payload(
+            req_id=req_id,
+            period=period,
+            limit=limit,
+        )
+        return self._post(
+            "/api/leaderboard/view", json=payload
+        )  # Đổi theo đúng tên hàm POST có sẵn

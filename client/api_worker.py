@@ -1,8 +1,8 @@
 from typing import Callable, List, Optional
-import requests
-from PySide6.QtCore import QObject, QThread, Signal
 
+import requests
 from api_client import ClientPayloadBuilder
+from PySide6.QtCore import QObject, QThread, Signal
 
 
 class APIWorker(QThread):
@@ -315,3 +315,26 @@ class APIRequestManager(QObject):
         if worker in self._active_workers:
             self._active_workers.remove(worker)
         worker.deleteLater()
+
+    def get_leaderboard(
+        self,
+        token: str,
+        period: str = "ALL_TIME",
+        limit: int = 50,
+        on_response: Callable[[dict], None] | None = None,
+        on_error: Callable[[str], None] | None = None,
+        on_unauthorized: Callable[[dict], None] | None = None,
+    ) -> APIWorker:
+        req_id = ClientPayloadBuilder.next_request_id()
+        payload = ClientPayloadBuilder.build_leaderboard_payload(
+            req_id=req_id,
+            period=period,
+            limit=limit,
+        )
+        return self.send(
+            payload=payload,
+            token=token,
+            on_response=on_response,
+            on_error=on_error,
+            on_unauthorized=on_unauthorized,
+        )
