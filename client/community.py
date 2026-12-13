@@ -476,7 +476,7 @@ class LeaderboardPage(QWidget):
         self._load_leaderboard()
 
     def _load_leaderboard(self):
-        payload = ClientPayloadBuilder.build_leaderboard_get_payload(
+        payload = ClientPayloadBuilder.build_leaderboard_payload(
             req_id=ClientPayloadBuilder.next_request_id(),
             period=self.current_period,
             limit=50

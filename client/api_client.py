@@ -57,6 +57,8 @@ class ClientPayloadBuilder:
         "GROUP_GET_DETAIL": "/api/group/detail",
         "GROUP_CREATE_INVITE": "/api/group/invite-code",
         "GROUP_JOIN": "/api/group/join",
+        # UC21: Leaderboard
+        "LEADERBOARD_GET": "/api/leaderboard/view",
     }
 
     @classmethod
@@ -533,15 +535,3 @@ class ClientPayloadBuilder:
             },
         }
 
-    def get_leaderboard(self, period: str = "ALL_TIME", limit: int = 50) -> dict:
-        req_id = (
-            self._next_req_id()
-        )  # Đổi theo đúng cách lấy req_id ở các hàm trên trong APIClient
-        payload = ClientPayloadBuilder.build_leaderboard_payload(
-            req_id=req_id,
-            period=period,
-            limit=limit,
-        )
-        return self._post(
-            "/api/leaderboard/view", json=payload
-        )  # Đổi theo đúng tên hàm POST có sẵn
