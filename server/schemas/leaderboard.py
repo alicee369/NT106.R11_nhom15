@@ -12,10 +12,10 @@ class LeaderboardRequest(BaseModel):
 
 class LeaderboardItem(BaseModel):
     rank: int
-    displayname: str
-    total_study_time: int
+    displayName: str
+    totalStudyMinutes: int
 
 
 class LeaderboardResponse(BaseModel):
-    currentuserrank: int | None
+    currentUserRank: int | None
     leaderboard: list[LeaderboardItem]

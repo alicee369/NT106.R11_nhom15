@@ -65,7 +65,7 @@ def get_leaderboard(
             "currentUserRank": None,
             "leaderboard": [],
         }
-    current_user_rank: int | None
+    current_user_rank: int | None = None
     leaderboard = []
 
     for idx, (uid, name, total_mins) in enumerate(rows, start=1):

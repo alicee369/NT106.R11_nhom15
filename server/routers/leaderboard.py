@@ -3,7 +3,6 @@ from dependencies import get_current_user_id
 from fastapi import APIRouter, Depends
 from schemas.base import BaseRequest, BaseResponse
 from schemas.leaderboard import (
-    LeaderboardItem,
     LeaderboardRequest,
     LeaderboardResponse,
 )
@@ -31,5 +30,5 @@ async def view_leaderboard(
         success=True,
         errorCode=None,
         message="Thành công.",
-        data=LeaderboardResponse(items=[LeaderboardItem(**item) for item in result]),
+        data=LeaderboardResponse(**result),
     )
