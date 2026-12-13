@@ -44,9 +44,50 @@ class GroupPage(QWidget): # UC 19 - 20
         super().__init__(parent)
         self.token = token
         self.api = APIRequestManager(self)
+        self._groups = []
         self._build_ui()
         self._load_plans() # Gọi API lấy danh sách Kế hoạch để đưa vào ComboBox
-    
+
+    def _render_groups(self):
+        clear_layout(self.groups_lay)
+        if not self._groups:
+            icon = QLabel("👥")
+            icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            icon.setStyleSheet("font-size: 34px;")
+
+            empty = QLabel("Bạn chưa ở trong nhóm nào", objectName="emptyTitle")
+            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+            tip = QLabel("Tạo mã mời hoặc nhập mã của bạn bè để bắt đầu học cùng nhau.", objectName="cardHint")
+            tip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            tip.setWordWrap(True)
+
+            for w in (icon, empty, tip):
+                self.groups_lay.addWidget(w)
+            return
+
+        for g in self._groups:
+            name = g.get("planName", "Nhóm")
+            row = QFrame(objectName="groupRow")
+            row.setStyleSheet(
+                "QFrame#groupRow { background-color:#0B1120; border:1px solid #26314A; border-radius:10px; }"
+            )
+            rl = QHBoxLayout(row)
+            rl.setContentsMargins(14, 10, 14, 10)
+            rl.setSpacing(12)
+            rl.addWidget(make_avatar(name, 36))
+            nm = QLabel(name)
+            nm.setStyleSheet("color:#F1F5F9; font-size:14px; font-weight:600;")
+            rl.addWidget(nm, 1)
+            self.groups_lay.addWidget(row)
+
+    def _add_group_if_missing(self, plan_name: str, group_id=None):
+        if not plan_name:
+            return
+        if not any(g.get("planName") == plan_name for g in self._groups):
+            self._groups.append({"groupId": group_id, "planName": plan_name})
+            self._render_groups()
+
     def _build_ui(self):
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 20) 
@@ -96,6 +137,21 @@ class GroupPage(QWidget): # UC 19 - 20
             QPushButton#ghostBtn:hover { background-color:#1A243D; border-color:#6D3CCB; }
             QPushButton#ghostBtn:disabled { color:#4B566E; border-color:#1E2740; }
         """)
+
+    def _build_my_groups_card(self):
+        card = QFrame(objectName="card")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(24, 22, 24, 26)
+        lay.setSpacing(10)
+
+        lay.addWidget(QLabel("Nhóm của tôi", objectName="cardTitle"))
+
+        self.groups_lay = QVBoxLayout()
+        self.groups_lay.setSpacing(8)
+        lay.addLayout(self.groups_lay)
+
+        self._render_groups()
+        return card
 
     def _build_invite_card(self):
         card = QFrame(objectName="card")
@@ -159,36 +215,11 @@ class GroupPage(QWidget): # UC 19 - 20
 
         self.join_status = QLabel("")
         self.join_status.setWordWrap(True)
-        self.join_status.hide() # Ẩn status khi chưa nhấn tham gia
+        self.join_status.hide()
         lay.addWidget(self.join_status)
         lay.addStretch()
         return card
 
-    def _build_my_groups_card(self):
-        card = QFrame(objectName="card")
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(24, 22, 24, 26)
-        lay.setSpacing(6)
-
-        lay.addWidget(QLabel("Nhóm của tôi", objectName="cardTitle"))
-        lay.addSpacing(10)
-
-        icon = QLabel("👥")
-        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon.setStyleSheet("font-size: 34px;")
-        
-        empty = QLabel("Bạn chưa ở trong nhóm nào", objectName="emptyTitle")
-        empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        tip = QLabel("Tạo mã mời hoặc nhập mã của bạn bè để bắt đầu học cùng nhau.", objectName="cardHint")
-        tip.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        tip.setWordWrap(True)
-        
-        lay.addWidget(icon)
-        lay.addWidget(empty)
-        lay.addWidget(tip)
-        return card
-
-    #API
     def _load_plans(self):
         payload = ClientPayloadBuilder.build_plan_list_payload(
             req_id=ClientPayloadBuilder.next_request_id()
@@ -222,7 +253,6 @@ class GroupPage(QWidget): # UC 19 - 20
             self.join_status.show()
             return
 
-        # Hạn sử dụng: 7 ngày tính từ hiện tại
         expires_at = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
 
         payload = ClientPayloadBuilder.build_group_create_invite_payload(
@@ -245,20 +275,21 @@ class GroupPage(QWidget): # UC 19 - 20
     def _on_create_success(self, resp: dict):
         self.btn_create.setEnabled(True)
         self.btn_create.setText("Tạo mã mới")
-        
+
         if resp.get("success"):
-            # Giả định API trả về inviteCode trong data
             code = resp.get("data", {}).get("inviteCode", "LỖI_API")
             self.code_label.setText(code)
             self.code_label.setObjectName("codeReady")
             self.code_label.style().unpolish(self.code_label)
             self.code_label.style().polish(self.code_label)
             self.btn_copy.setEnabled(True)
+
+            if self.plan_combo.currentData():
+                self._add_group_if_missing(self.plan_combo.currentText().strip())
         else:
             self._handle_error(resp.get("message", "Không thể tạo mã."))
 
-
-    def _copy_invite(self): # Xử lý khi bấm nút sao chép
+    def _copy_invite(self):
         QGuiApplication.clipboard().setText(self.code_label.text()) 
         self.btn_copy.setText("✓  Đã sao chép")
         QTimer.singleShot(1600, lambda: self.btn_copy.setText("📋  Sao chép"))
@@ -290,13 +321,14 @@ class GroupPage(QWidget): # UC 19 - 20
         self.btn_join.setText("Tham gia")
 
         if resp.get("success"):
-            plan_name = resp.get("data", {}).get("planName", "nhóm")
+            data = resp.get("data") or {}
+            plan_name = data.get("planName", "nhóm")
             self.join_status.setStyleSheet("color:#34D399; font-size:13px; font-weight:600;")
             self.join_status.setText(f"Tham gia thành công nhóm: {plan_name}")
             self.join_status.show()
             self.join_input.clear()
+            self._add_group_if_missing(plan_name, data.get("groupId"))
         else:
-            # Bắt lỗi GROUP_INVITE_EXPIRED
             self._handle_error(resp.get("message", "Mã không hợp lệ hoặc đã hết hạn."))
 
     def _handle_error(self, msg: str):
