@@ -249,6 +249,68 @@ class APIRequestManager(QObject):
             on_unauthorized=on_unauthorized,
         )
 
+    # --- Helper Cụm 4: Study Group (UC19, UC20 & Detail) ---
+    def get_group_detail(
+        self,
+        token: str,
+        group_id: int,
+        on_response: Optional[Callable[[dict], None]] = None,
+        on_error: Optional[Callable[[str], None]] = None,
+        on_unauthorized: Optional[Callable[[dict], None]] = None,
+    ) -> APIWorker:
+        req_id = ClientPayloadBuilder.next_request_id()
+        payload = ClientPayloadBuilder.build_group_detail_payload(req_id, group_id)
+        return self.send(
+            payload=payload,
+            token=token,
+            on_response=on_response,
+            on_error=on_error,
+            on_unauthorized=on_unauthorized,
+        )
+
+    def create_group_invite(
+        self,
+        token: str,
+        plan_id: int,
+        expires_at: Optional[str] = None,
+        max_uses: Optional[int] = None,
+        on_response: Optional[Callable[[dict], None]] = None,
+        on_error: Optional[Callable[[str], None]] = None,
+        on_unauthorized: Optional[Callable[[dict], None]] = None,
+    ) -> APIWorker:
+        req_id = ClientPayloadBuilder.next_request_id()
+        payload = ClientPayloadBuilder.build_group_create_invite_payload(
+            req_id,
+            plan_id=plan_id,
+            expires_at=expires_at,
+            max_uses=max_uses,
+        )
+        return self.send(
+            payload=payload,
+            token=token,
+            on_response=on_response,
+            on_error=on_error,
+            on_unauthorized=on_unauthorized,
+        )
+
+    def join_group(
+        self,
+        token: str,
+        invite_code: str,
+        on_response: Optional[Callable[[dict], None]] = None,
+        on_error: Optional[Callable[[str], None]] = None,
+        on_unauthorized: Optional[Callable[[dict], None]] = None,
+    ) -> APIWorker:
+        req_id = ClientPayloadBuilder.next_request_id()
+        payload = ClientPayloadBuilder.build_group_join_payload(req_id, invite_code)
+        return self.send(
+            payload=payload,
+            token=token,
+            on_response=on_response,
+            on_error=on_error,
+            on_unauthorized=on_unauthorized,
+        )
+
     def _cleanup(self, worker: APIWorker):
         if worker in self._active_workers:
             self._active_workers.remove(worker)

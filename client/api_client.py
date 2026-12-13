@@ -52,6 +52,10 @@ class ClientPayloadBuilder:
         "BADGE_CHECK_UNLOCK": "/api/badge/check-unlock",
         "BADGE_GET_LIST": "/api/badge/list",
         "BADGE_SET_DISPLAY": "/api/badge/display",
+        # UC19, UC20 & Detail: Study Group
+        "GROUP_GET_DETAIL": "/api/group/detail",
+        "GROUP_CREATE_INVITE": "/api/group/invite-code",
+        "GROUP_JOIN": "/api/group/join",
     }
 
     @classmethod
@@ -480,3 +484,38 @@ class ClientPayloadBuilder:
         }
 
     build_badge_set_display_payload = build_badge_display_payload
+
+    # --- UC19, UC20 & Detail: Study Group ---
+    @staticmethod
+    def build_group_detail_payload(req_id: int, group_id: int) -> dict:
+        return {
+            "action": "GROUP_GET_DETAIL",
+            "requestId": req_id,
+            "data": {"groupId": group_id},
+        }
+
+    @staticmethod
+    def build_group_create_invite_payload(
+        req_id: int,
+        plan_id: int,
+        expires_at: Optional[str] = None,
+        max_uses: Optional[int] = None,
+    ) -> dict:
+        data: dict = {"planId": plan_id}
+        if expires_at is not None:
+            data["expiresAt"] = expires_at
+        if max_uses is not None:
+            data["maxUses"] = max_uses
+        return {
+            "action": "GROUP_CREATE_INVITE",
+            "requestId": req_id,
+            "data": data,
+        }
+
+    @staticmethod
+    def build_group_join_payload(req_id: int, invite_code: str) -> dict:
+        return {
+            "action": "GROUP_JOIN",
+            "requestId": req_id,
+            "data": {"inviteCode": invite_code},
+        }

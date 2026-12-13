@@ -7,6 +7,7 @@ from dependencies import AuthError
 from routers import (
     auth,
     badge,
+    group,
     note,
     plan,
     pomodoro,
@@ -27,6 +28,7 @@ cors_options = {
     "allow_headers": ["*"],
 }
 app.add_middleware(CORSMiddleware, **cors_options)  # type: ignore
+
 
 @app.exception_handler(AuthError)
 async def auth_error_handler(request: Request, exc: AuthError):
@@ -121,6 +123,30 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
                 "data": None,
             },
         )
+    if path.endswith("/api/group/invite-code"):
+        return JSONResponse(
+            status_code=400,
+            content={
+                "action": "GROUP_CREATE_INVITE",
+                "requestId": request_id,
+                "success": False,
+                "errorCode": "PLAN_NOT_FOUND",
+                "message": "Không tìm thấy kế hoạch hoặc không có quyền tạo mã.",
+                "data": None,
+            },
+        )
+    if path.endswith("/api/group/join"):
+        return JSONResponse(
+            status_code=400,
+            content={
+                "action": "GROUP_JOIN",
+                "requestId": request_id,
+                "success": False,
+                "errorCode": "GROUP_INVITE_EXPIRED",
+                "message": "Mã code đã hết hạn hoặc bạn đã tham gia.",
+                "data": None,
+            },
+        )
 
     # Giữ nguyên chuẩn cũ cho Auth, Profile và UC1-UC12
     return JSONResponse(
@@ -153,5 +179,7 @@ app.include_router(score.router)
 
 # Gộp API Cụm 3: Badge & Achievement (UC17, UC28, UC29)
 app.include_router(badge.router)
-# Chạy server: uvicorn main:app --reload
 
+# Gộp API Cụm 4: Study Group (UC19, UC20)
+app.include_router(group.router)
+# Chạy server: uvicorn main:app --reload
