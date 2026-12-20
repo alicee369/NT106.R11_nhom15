@@ -135,6 +135,29 @@ class APIRequestManager(QObject):
         worker.start()
         return worker
 
+    # --- Helper UC30: Quên mật khẩu ---
+    def forgot_password(
+        self,
+        username: str,
+        display_name: str,
+        new_password: str,
+        on_response: Optional[Callable[[dict], None]] = None,
+        on_error: Optional[Callable[[str], None]] = None,
+    ) -> APIWorker:
+        req_id = ClientPayloadBuilder.next_request_id()
+        payload = ClientPayloadBuilder.build_forgot_password_payload(
+            req_id=req_id,
+            username=username,
+            display_name=display_name,
+            new_password=new_password,
+        )
+        return self.send(
+            payload=payload,
+            token=None,
+            on_response=on_response,
+            on_error=on_error,
+        )
+
     # --- Helper Cụm 3: Badge & Achievement (UC17, UC28, UC29) ---
     @staticmethod
     def extract_displayed_badges(badge_list_response: dict) -> List[dict]:
@@ -311,11 +334,7 @@ class APIRequestManager(QObject):
             on_unauthorized=on_unauthorized,
         )
 
-    def _cleanup(self, worker: APIWorker):
-        if worker in self._active_workers:
-            self._active_workers.remove(worker)
-        worker.deleteLater()
-
+    # --- Helper Cụm 4: Leaderboard (UC21) ---
     def get_leaderboard(
         self,
         token: str,
@@ -338,4 +357,9 @@ class APIRequestManager(QObject):
             on_error=on_error,
             on_unauthorized=on_unauthorized,
         )
-    
+
+    def _cleanup(self, worker: APIWorker):
+        if worker in self._active_workers:
+            self._active_workers.remove(worker)
+        worker.deleteLater()
+
