@@ -1,7 +1,7 @@
 import sys
 from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtWidgets import (
-    QApplication, QWidget, QVBoxLayout, QHBoxLayout,
+    QApplication, QWidget, QVBoxLayout, QHBoxLayout, QDialog,
     QStackedWidget, #chứa nhiều page, tại 1 thời điểm chỉ hiện 1 page, các page khác nằm chờ bên dưới
     QScrollArea, QFrame, QLabel, QPushButton, QMessageBox
 )
@@ -19,6 +19,7 @@ from statistics import StatisticsWindow
 from achievements import AchievementsWindow
 from badge_unlock_dialog import show_unlock_popup_if_needed
 from community import CommunityWindow
+from forgotpw import ForgotPasswordDialog
 
 # Trang khung tạm cho các chức năng chưa ghép UI hoàn chỉnh để dễ nối tiếp UC
 class PlaceholderPage(QWidget):
@@ -364,6 +365,9 @@ class MainWindow(QWidget):
             lambda: self.stacked_widget.setCurrentIndex(1)
         )
 
+        # Nhấn Quên mật khẩu -> mở hộp thoại đặt lại mật khẩu
+        self.login_page.forgot_password_requested.connect(self._open_forgot_password)
+
         # Nhấn Đăng nhập -> quay lại trang đăng nhập
         self.register_page.login_requested.connect(
             lambda: self.stacked_widget.setCurrentIndex(0)
@@ -499,6 +503,16 @@ class MainWindow(QWidget):
             (screen.width() - size.width()) // 2,
             (screen.height() - size.height()) // 2
         )
+
+    def _open_forgot_password(self, username: str = ""):
+        dlg = ForgotPasswordDialog(self, username=username)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self.login_page.password_input.clear()
+            QMessageBox.information(
+                self,
+                "Thành công",
+                "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới."
+            )
 
     # [NEW] Định dạng giao diện cho sidebar cuộn, nút điều hướng, thanh header và thẻ nội dung
     def _apply_menu_styles(self):
