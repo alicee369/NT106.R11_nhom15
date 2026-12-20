@@ -1,0 +1,11 @@
+UC30: Quên mật khẩu
+* Tác nhân: Người dùng.
+* Mô tả: Đặt lại mật khẩu mới khi người dùng quên mật khẩu đăng nhập.
+* Tiền điều kiện: Người dùng đã có tài khoản và chưa đăng nhập hệ thống.
+* Luồng sự kiện chính:
+   1. Người dùng cung cấp Tên đăng nhập, Tên hiển thị và Mật khẩu mới.
+   2. Hệ thống xác thực thông tin trùng khớp với tài khoản đã lưu.
+   3. Hệ thống cập nhật mật khẩu mới, thu hồi phiên đăng nhập cũ và thông báo thành công.
+* Luồng ngoại lệ:
+   * 2a. Thông tin không chính xác hoặc dữ liệu không hợp lệ: Hệ thống từ chối cập nhật và thông báo lỗi.
+* Hậu điều kiện: Mật khẩu của tài khoản được cập nhật mới trên hệ thống.

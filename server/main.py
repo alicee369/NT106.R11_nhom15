@@ -1,13 +1,13 @@
+from dependencies import AuthError
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-
-from dependencies import AuthError
 from routers import (
     auth,
     badge,
     group,
+    leaderboard,
     note,
     plan,
     pomodoro,
@@ -183,3 +183,4 @@ app.include_router(badge.router)
 # Gộp API Cụm 4: Study Group (UC19, UC20)
 app.include_router(group.router)
 # Chạy server: uvicorn main:app --reload
+app.include_router(leaderboard.router)
