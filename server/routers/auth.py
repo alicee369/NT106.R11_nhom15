@@ -161,3 +161,48 @@ async def logout(
         message="Đã đăng xuất thành công.",
         data=None,
     )
+# UC30: Quên mật khẩu (Đặt lại mật khẩu mới)
+@router.post("/forgot-password")
+async def forgot_password(
+    payload: RequestPayload,
+    session: Session = Depends(get_session),
+):
+    username = str(payload.data.get("username") or "").strip()
+    display_name = str(payload.data.get("displayName") or "").strip()
+    new_password = str(payload.data.get("newPassword") or "")
+
+    if not username or not display_name or not new_password.strip():
+        return build_response(
+            action="AUTH_FORGOT_PASSWORD",
+            req_id=payload.requestId,
+            success=False,
+            error_code="AUTH_INVALID_INPUT",
+            message="Vui lòng nhập đầy đủ tên đăng nhập, tên hiển thị và mật khẩu mới.",
+            data=None,
+        )
+
+    user = session.exec(select(User).where(User.username == username)).first()
+
+    if not user or user.display_name.strip() != display_name:
+        return build_response(
+            action="AUTH_FORGOT_PASSWORD",
+            req_id=payload.requestId,
+            success=False,
+            error_code="AUTH_INVALID_RECOVERY_INFO",
+            message="Tên đăng nhập hoặc tên hiển thị không chính xác.",
+            data=None,
+        )
+
+    user.password = new_password
+    session.add(user)
+    session.exec(delete(LoginSession).where(LoginSession.user_id == user.id))
+    session.commit()
+
+    return build_response(
+        action="AUTH_FORGOT_PASSWORD",
+        req_id=payload.requestId,
+        success=True,
+        error_code=None,
+        message="Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.",
+        data=None,
+    )
