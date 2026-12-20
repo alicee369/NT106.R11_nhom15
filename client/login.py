@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt, Signal
 
 class LoginWindow(QWidget):
     register_requested = Signal()
+    forgot_password_requested = Signal(str)
     login_success = Signal(str)
 
     def __init__(self):
@@ -47,7 +48,18 @@ class LoginWindow(QWidget):
 
         self.username_input = QLineEdit(placeholderText="Nhập tên đăng nhập")
         self.password_input = QLineEdit(placeholderText="Nhập mật khẩu", echoMode=QLineEdit.EchoMode.Password)
-        
+
+        forgot_link = QLabel(
+            '<a href="#">Quên mật khẩu?</a>',
+            objectName="registerText",
+            alignment=Qt.AlignmentFlag.AlignRight,
+        )
+        forgot_link.setTextFormat(Qt.TextFormat.RichText)
+        forgot_link.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
+        forgot_link.linkActivated.connect(
+            lambda: self.forgot_password_requested.emit(self.username_input.text().strip())
+        )
+
         self.login_button = QPushButton("Đăng nhập", minimumHeight=44)
         self.login_button.clicked.connect(self.handle_login) #sau khi bấm sẽ gọi hàm để gửi dl lên server
 
@@ -64,6 +76,7 @@ class LoginWindow(QWidget):
         form_layout.addWidget(self.username_input)
         form_layout.addWidget(QLabel("Mật khẩu"))
         form_layout.addWidget(self.password_input)
+        form_layout.addWidget(forgot_link)
         form_layout.addSpacing(8)
         form_layout.addWidget(self.login_button)
         form_layout.addWidget(reg_link)
