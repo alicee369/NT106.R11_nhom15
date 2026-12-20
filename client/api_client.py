@@ -14,6 +14,7 @@ class ClientPayloadBuilder:
         "AUTH_REGISTER": "/api/auth/register",
         "AUTH_LOGIN": "/api/auth/login",
         "AUTH_LOGOUT": "/api/auth/logout",
+        "AUTH_FORGOT_PASSWORD": "/api/auth/forgot-password",
         "PROFILE_GET": "/api/profile",
         "PROFILE_UPDATE": "/api/profile/update",
         "PROFILE_DELETE": "/api/profile/delete",
@@ -103,6 +104,20 @@ class ClientPayloadBuilder:
             },
         }
 
+    @staticmethod
+    def build_forgot_password_payload(
+        req_id: int, username: str, display_name: str, new_password: str
+    ) -> dict:
+        return {
+            "action": "AUTH_FORGOT_PASSWORD",
+            "requestId": req_id,
+            "data": {
+                "username": username,
+                "displayName": display_name,
+                "newPassword": new_password,
+            },
+        }
+    
     @staticmethod
     def build_profile_update_payload(
         req_id: int, display_name: str, old_password: str, new_password: str
