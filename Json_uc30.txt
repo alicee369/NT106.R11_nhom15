@@ -1,0 +1,30 @@
+// Client gửi lên:
+{
+  "action": "AUTH_FORGOT_PASSWORD",
+  "requestId": 1001,
+  "data": {
+    "username": "lam_uit",
+    "displayName": "Lam",
+    "newPassword": "MatKhauMoi123"
+  }
+}
+
+// Server trả về (Thành công):
+{
+  "action": "AUTH_FORGOT_PASSWORD",
+  "requestId": 1001,
+  "success": true,
+  "errorCode": null,
+  "message": "Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.",
+  "data": null
+}
+
+// Server trả về (Thất bại - sai username hoặc displayName):
+{
+  "action": "AUTH_FORGOT_PASSWORD",
+  "requestId": 1001,
+  "success": false,
+  "errorCode": "INVALID_RECOVERY_INFO",
+  "message": "Tên đăng nhập hoặc tên hiển thị không chính xác.",
+  "data": null
+}
