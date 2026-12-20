@@ -550,3 +550,10 @@ class ClientPayloadBuilder:
             },
         }
 
+    @staticmethod
+    def build_logout_payload(req_id: int) -> dict:
+        return {
+            "action": "AUTH_LOGOUT",
+            "requestId": req_id,
+            "data": {},
+        }
