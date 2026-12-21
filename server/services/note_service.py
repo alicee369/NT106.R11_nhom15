@@ -3,6 +3,7 @@ from typing import Optional
 
 from CRUD import note as note_crud
 from Models import notes
+from services import badge_service
 from sqlmodel import Session
 
 
@@ -55,6 +56,8 @@ def create_note(
         content=content,
         is_todo=is_todo_list,
     )
+    # Kiểm tra & mở khóa huy hiệu ghi chú (mốc 20 ghi chú) ngay sau khi thêm
+    badge_service.sync_user_badges(session=session, user_id=user_id)
     return _model_to_internal_dict(n)
 
 
@@ -98,3 +101,4 @@ def delete_note(session: Session, user_id: int, note_id: int) -> bool:
         )
     except ValueError:
         return False
+
