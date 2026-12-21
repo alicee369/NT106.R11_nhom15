@@ -272,7 +272,24 @@ class APIRequestManager(QObject):
             on_unauthorized=on_unauthorized,
         )
 
-    # --- Helper Cụm 4: Study Group (UC19, UC20 & Detail) ---
+    # --- Helper Cụm 4: Study Group (UC19, UC20 & List/Detail) ---
+    def get_group_list(
+        self,
+        token: str,
+        on_response: Optional[Callable[[dict], None]] = None,
+        on_error: Optional[Callable[[str], None]] = None,
+        on_unauthorized: Optional[Callable[[dict], None]] = None,
+    ) -> APIWorker:
+        req_id = ClientPayloadBuilder.next_request_id()
+        payload = ClientPayloadBuilder.build_group_list_payload(req_id)
+        return self.send(
+            payload=payload,
+            token=token,
+            on_response=on_response,
+            on_error=on_error,
+            on_unauthorized=on_unauthorized,
+        )
+
     def get_group_detail(
         self,
         token: str,
@@ -362,4 +379,3 @@ class APIRequestManager(QObject):
         if worker in self._active_workers:
             self._active_workers.remove(worker)
         worker.deleteLater()
-

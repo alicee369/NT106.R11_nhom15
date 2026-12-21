@@ -1,6 +1,6 @@
 import secrets
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Tuple, TypedDict
+from typing import Dict, List, Optional, Set, Tuple, TypedDict
 
 from Models import StudyPlan, User, pomo_session, study_plan_gr
 from sqlmodel import Session, col, select
@@ -58,6 +58,87 @@ def _generate_invite_code(session: Session) -> str:
         ).first()
         if exists is None:
             return code
+
+
+def get_user_groups(
+    session: Session,
+    user_id: int,
+) -> Tuple[bool, Optional[dict], Optional[str], str]:
+    # 1. Các nhóm user có mặt trong study_plan_gr (đã bấm tạo mã mời hoặc đã tham gia)
+    joined_plan_ids = list(
+        session.exec(
+            select(col(study_plan_gr.plan_id)).where(
+                col(study_plan_gr.user_id) == user_id
+            )
+        ).all()
+    )
+
+    # 2. Các kế hoạch do user sở hữu và đã có ít nhất 1 thành viên trong study_plan_gr
+    owned_plan_ids = list(
+        session.exec(
+            select(col(StudyPlan.id)).where(col(StudyPlan.user_id) == user_id)
+        ).all()
+    )
+    owned_with_members_ids: List[int] = []
+    if owned_plan_ids:
+        owned_with_members_ids = list(
+            session.exec(
+                select(col(study_plan_gr.plan_id))
+                .where(col(study_plan_gr.plan_id).in_(owned_plan_ids))
+                .distinct()
+            ).all()
+        )
+
+    target_plan_ids = sorted(
+        {
+            int(pid)
+            for pid in (joined_plan_ids + owned_with_members_ids)
+            if pid is not None
+        }
+    )
+
+    if not target_plan_ids:
+        return True, {"groups": []}, None, "Thành công."
+
+    plans = list(
+        session.exec(
+            select(StudyPlan)
+            .where(col(StudyPlan.id).in_(target_plan_ids))
+            .order_by(col(StudyPlan.created_at).desc())
+        ).all()
+    )
+
+    all_gr_rows = list(
+        session.exec(
+            select(study_plan_gr).where(
+                col(study_plan_gr.plan_id).in_(target_plan_ids)
+            )
+        ).all()
+    )
+    members_by_plan: Dict[int, Set[int]] = {}
+    for row in all_gr_rows:
+        pid = int(row.plan_id)
+        members_by_plan.setdefault(pid, set()).add(int(row.user_id))
+
+    groups = []
+    for plan in plans:
+        if plan.id is None:
+            continue
+        pid = int(plan.id)
+        member_set = set(members_by_plan.get(pid, set()))
+        member_set.add(int(plan.user_id))
+        groups.append(
+            {
+                "groupId": pid,
+                "planId": pid,
+                "planName": plan.name,
+                "inviteCode": (plan.invite_code or "").strip().upper(),
+                "isOwner": int(plan.user_id) == user_id,
+                "memberCount": len(member_set),
+            }
+        )
+
+    return True, {"groups": groups}, None, "Thành công."
 
 
 def get_group_detail(
@@ -178,10 +259,31 @@ def create_invite_code(
             )
 
     invite_code = (plan.invite_code or "").strip().upper()
+    changed = False
     if not invite_code:
         invite_code = _generate_invite_code(session)
         plan.invite_code = invite_code
         session.add(plan)
+        changed = True
+
+    # Ghi nhận người tạo vào study_plan_gr để giữ nhóm trong "Nhóm của tôi" sau khi tắt mở lại app
+    existing_member = session.exec(
+        select(study_plan_gr).where(
+            col(study_plan_gr.plan_id) == int(plan.id),
+            col(study_plan_gr.user_id) == user_id,
+        )
+    ).first()
+    if existing_member is None:
+        session.add(
+            study_plan_gr(
+                user_id=user_id,
+                plan_id=int(plan.id),
+                joined_at=_utc_now(),
+            )
+        )
+        changed = True
+
+    if changed:
         session.commit()
         session.refresh(plan)
 

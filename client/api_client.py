@@ -10,7 +10,7 @@ class ClientPayloadBuilder:
     _req_counter = itertools.count(1000)
 
     ENDPOINTS = {
-        # Auth & Profile (UC22 - UC27)
+        # Auth & Profile (UC22 - UC27, UC30)
         "AUTH_REGISTER": "/api/auth/register",
         "AUTH_LOGIN": "/api/auth/login",
         "AUTH_LOGOUT": "/api/auth/logout",
@@ -54,7 +54,8 @@ class ClientPayloadBuilder:
         "BADGE_CHECK_UNLOCK": "/api/badge/check-unlock",
         "BADGE_GET_LIST": "/api/badge/list",
         "BADGE_SET_DISPLAY": "/api/badge/display",
-        # UC19, UC20 & Detail: Study Group
+        # UC19, UC20 & List/Detail: Study Group
+        "GROUP_GET_LIST": "/api/group/list",
         "GROUP_GET_DETAIL": "/api/group/detail",
         "GROUP_CREATE_INVITE": "/api/group/invite-code",
         "GROUP_JOIN": "/api/group/join",
@@ -78,7 +79,7 @@ class ClientPayloadBuilder:
             "Authorization": f"Bearer {token}",
         }
 
-    # --- Auth & Profile (UC22 - UC27) ---
+    # --- Auth & Profile (UC22 - UC27, UC30) ---
     @staticmethod
     def build_register_payload(
         req_id: int, username: str, password: str, display_name: str
@@ -106,7 +107,10 @@ class ClientPayloadBuilder:
 
     @staticmethod
     def build_forgot_password_payload(
-        req_id: int, username: str, display_name: str, new_password: str
+        req_id: int,
+        username: str,
+        display_name: str,
+        new_password: str,
     ) -> dict:
         return {
             "action": "AUTH_FORGOT_PASSWORD",
@@ -117,7 +121,7 @@ class ClientPayloadBuilder:
                 "newPassword": new_password,
             },
         }
-    
+
     @staticmethod
     def build_profile_update_payload(
         req_id: int, display_name: str, old_password: str, new_password: str
@@ -501,7 +505,15 @@ class ClientPayloadBuilder:
 
     build_badge_set_display_payload = build_badge_display_payload
 
-    # --- UC19, UC20 & Detail: Study Group ---
+    # --- UC19, UC20 & List/Detail: Study Group ---
+    @staticmethod
+    def build_group_list_payload(req_id: int) -> dict:
+        return {
+            "action": "GROUP_GET_LIST",
+            "requestId": req_id,
+            "data": {},
+        }
+
     @staticmethod
     def build_group_detail_payload(req_id: int, group_id: int) -> dict:
         return {
@@ -536,7 +548,7 @@ class ClientPayloadBuilder:
             "data": {"inviteCode": invite_code},
         }
 
-    # UC21: Leaderboard
+    # --- UC21: Leaderboard ---
     @staticmethod
     def build_leaderboard_payload(
         req_id: int, period: str = "ALL_TIME", limit: int = 50
@@ -550,10 +562,3 @@ class ClientPayloadBuilder:
             },
         }
 
-    @staticmethod
-    def build_logout_payload(req_id: int) -> dict:
-        return {
-            "action": "AUTH_LOGOUT",
-            "requestId": req_id,
-            "data": {},
-        }

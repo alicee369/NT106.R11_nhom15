@@ -11,7 +11,10 @@ from schemas.group import (
     GroupDetailResponseData,
     GroupJoinRequestData,
     GroupJoinResponseData,
+    GroupListRequestData,
+    GroupListResponseData,
     GroupMemberProgressItem,
+    GroupSummaryItem,
 )
 from services import group_service
 
@@ -19,6 +22,39 @@ router = APIRouter(
     prefix="/api/group",
     tags=["Study Group (UC19, UC20)"],
 )
+
+
+# API bổ sung: Lấy danh sách nhóm của tôi (đã tạo mã hoặc đã tham gia)
+@router.post("/list", response_model=BaseResponse[GroupListResponseData])
+async def get_group_list(
+    req: BaseRequest[GroupListRequestData],
+    user_id: int = Depends(get_current_user_id),
+    session: Session = Depends(get_session),
+):
+    ok, data, error_code, msg = group_service.get_user_groups(
+        session=session,
+        user_id=user_id,
+    )
+    if not ok or data is None:
+        return BaseResponse(
+            action="GROUP_GET_LIST",
+            requestId=req.requestId,
+            success=False,
+            errorCode=error_code or "GROUP_NOT_FOUND",
+            message=msg,
+            data=None,
+        )
+
+    return BaseResponse(
+        action="GROUP_GET_LIST",
+        requestId=req.requestId,
+        success=True,
+        errorCode=None,
+        message=msg,
+        data=GroupListResponseData(
+            groups=[GroupSummaryItem(**item) for item in data["groups"]]
+        ),
+    )
 
 
 # API bổ sung: Xem chi tiết nhóm và tiến độ thành viên
@@ -126,3 +162,4 @@ async def join_group(
         message=msg,
         data=GroupJoinResponseData(**data),
     )
+
