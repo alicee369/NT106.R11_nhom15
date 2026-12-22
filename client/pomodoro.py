@@ -1,23 +1,12 @@
 import random
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import (
-    QComboBox,
-    QFormLayout,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QMessageBox,
-    QPushButton,
-    QSpinBox,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget
 from api_client import ClientPayloadBuilder
 from api_worker import APIWorker
 
 
 class PomodoroMiniPlayer(QWidget):
-    """Cửa sổ Mini-player nổi độc lập, dùng chung trạng thái & API với PomodoroWindow."""
+    # Cửa sổ mini nổi dùng chung trạng thái và API với PomodoroWindow
     closed = Signal()
 
     def __init__(self, owner: "PomodoroWindow"):
@@ -52,7 +41,7 @@ class PomodoroMiniPlayer(QWidget):
         self.sync_from_owner()
 
     def _on_exit_clicked(self):
-        # Luồng: Thoát mini-player về trạng thái Ghim mà không làm hỏng tab chính
+        # Thoát mini player về trạng thái Ghim mà không làm hỏng tab chính
         self.owner.set_mini_player_enabled(False, sync_server=True)
 
     def sync_from_owner(self):
@@ -74,15 +63,7 @@ class PomodoroMiniPlayer(QWidget):
 
 
 class PomodoroWindow(QWidget):
-    """
-    UC1: Chạy / Tạm dừng / Tiếp tục / Dừng Pomodoro
-    UC2: Đọc và cập nhật thời gian tập trung, nghỉ
-    UC3: Đọc và đồng bộ tùy chọn Mini-player
-
-    Khởi tạo từ màn hình đã đăng nhập:
-        self.pomodoro_window = PomodoroWindow(token)
-        self.pomodoro_window.show()
-    """
+    # Xử lý Pomodoro UC1 UC2 UC3 và phát tín hiệu sang màn hình khác
     session_stop = Signal(dict)
     mini_player_toggled = Signal(bool)
 
@@ -94,28 +75,27 @@ class PomodoroWindow(QWidget):
         self.focus_minutes = 25
         self.break_minutes = 5
         self.remaining_seconds = self.focus_minutes * 60
-        self.current_phase = "FOCUS"   # FOCUS / BREAK
-        self.timer_state = "IDLE"      # IDLE / RUNNING / PAUSED
+        self.current_phase = "FOCUS"
+        self.timer_state = "IDLE"
         self.is_mini_player = False
         self.mini_popup: PomodoroMiniPlayer | None = None
         self._allow_close = False
 
         self.timer = QTimer(self)
-        self.timer.setInterval(1000)  # đồng hồ tự đếm lùi mỗi 1s
+        self.timer.setInterval(1000)
         self.timer.timeout.connect(self.update_countdown)
 
-        self.workers = []  # Giữ các APIWorker đang chạy để không bị hủy sớm
+        self.workers = []
 
         self.setWindowTitle("Study Management - Pomodoro")
         self.resize(760, 620)
         self.setMinimumSize(520, 480)
 
-        self.build_ui()                    # UC1
-        self.load_settings()               # UC2
-        self.load_mini_player_preference() # UC3
-        self.load_plans()                  # gọi API để lấy ds kế hoạch
+        self.build_ui()
+        self.load_settings()
+        self.load_mini_player_preference()
+        self.load_plans()
 
-    # === GIAO DIỆN ===
     def build_ui(self):
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(30, 26, 30, 26)
@@ -129,15 +109,13 @@ class PomodoroWindow(QWidget):
         header.addWidget(QLabel("POMODORO TIMER", objectName="headerTag"))
         main_layout.addWidget(header_widget)
 
-        # Chọn kế hoạch học trước khi bắt đầu phiên pomodoro
         plan_layout = QHBoxLayout()
         plan_layout.addWidget(QLabel("Kế hoạch học tập:"))
-        self.plan_combo = QComboBox()  # tạo ds thả xuống
+        self.plan_combo = QComboBox()
         self.plan_combo.addItem("Không gắn kế hoạch", None)
         plan_layout.addWidget(self.plan_combo)
         main_layout.addLayout(plan_layout)
 
-        # Thẻ đồng hồ
         self.timer_card = QFrame(objectName="timerCard")
         timer_layout = QVBoxLayout(self.timer_card)
         timer_layout.setContentsMargins(26, 24, 26, 24)
@@ -165,7 +143,6 @@ class PomodoroWindow(QWidget):
         timer_layout.addLayout(buttons)
         main_layout.addWidget(self.timer_card)
 
-        # Cài đặt thời gian
         settings_card = QFrame(objectName="settingsCard")
         settings_layout = QVBoxLayout(settings_card)
         settings_layout.setContentsMargins(20, 18, 20, 18)
@@ -195,7 +172,6 @@ class PomodoroWindow(QWidget):
         settings_layout.addWidget(self.save_settings_button, alignment=Qt.AlignmentFlag.AlignRight)
         main_layout.addWidget(settings_card)
 
-        # Mini-player
         bottom = QHBoxLayout()
         self.mini_button = QPushButton("Ghim", clicked=self.toggle_mini_player)
         self.mini_button.setObjectName("secondaryButton")
@@ -224,8 +200,8 @@ class PomodoroWindow(QWidget):
         """)
         self.refresh_controls()
 
-    # === HÀM DÙNG CHUNG ĐỂ GỌI API ===
     def send_api(self, endpoint: str, action: str, data: dict, on_success, on_error=None):
+        # Gửi yêu cầu API và giữ worker trong danh sách để tránh bị hủy sớm
         payload = {
             "action": action,
             "requestId": random.randint(1000, 999999),
@@ -264,17 +240,17 @@ class PomodoroWindow(QWidget):
         worker.error_signal.connect(handle_error)
         worker.start()
 
-    # Lấy danh sách kế hoạch học tập
     def load_plans(self):
+        # Tải danh sách kế hoạch học tập và giữ lại lựa chọn hiện tại nếu có
         def on_loaded(response):
             plans = (response.get("data") or {}).get("plans") or []
-            if not isinstance(plans, list):  # nếu plans sai format thì return tránh crash
+            if not isinstance(plans, list):
                 return
 
             current_plan_id = self.plan_combo.currentData()
-            self.plan_combo.clear()  # xóa để tránh bị trùng khi bấm Tải lại
-            self.plan_combo.addItem("Không gắn kế hoạch", None)  # default choice
-            for plan in plans:  # đưa plans từ Backend vào ComboBox
+            self.plan_combo.clear()
+            self.plan_combo.addItem("Không gắn kế hoạch", None)
+            for plan in plans:
                 if not isinstance(plan, dict):
                     continue
                 plan_id = plan.get("planId")
@@ -292,7 +268,6 @@ class PomodoroWindow(QWidget):
 
         self.send_api("/api/plan/list", "PLAN_GET_LIST", {}, on_loaded, on_failed)
 
-    # === UC2: CẬP NHẬT CẤU HÌNH POMODORO ===
     def load_settings(self):
         def on_loaded(res):
             data = res.get("data") or {}
@@ -314,7 +289,6 @@ class PomodoroWindow(QWidget):
             return
 
         focus, rest = self.focus_spin.value(), self.break_spin.value()
-        # Bắt lỗi nhập liệu cục bộ (UC2)
         if focus <= 0 or rest <= 0:
             QMessageBox.warning(self, "Dữ liệu không hợp lệ", "Thời gian tập trung và nghỉ phải lớn hơn 0 phút.")
             return
@@ -326,7 +300,9 @@ class PomodoroWindow(QWidget):
             data = res.get("data") or {}
             self.focus_minutes = data.get("focusMinutes", focus)
             self.break_minutes = data.get("breakMinutes", rest)
-            self.remaining_seconds = self.focus_minutes * 60
+            self.remaining_seconds = (
+                self.focus_minutes if self.current_phase == "FOCUS" else self.break_minutes
+            ) * 60
             self.update_time_label()
             QMessageBox.information(self, "Thành công", res.get("message") or "Đã lưu cấu hình.")
 
@@ -338,8 +314,8 @@ class PomodoroWindow(QWidget):
             lambda _: self.save_settings_button.setEnabled(True),
         )
 
-    # Hàm dùng chung để reset trạng thái phiên về IDLE tại client
     def _reset_session_local(self, status_text: str, next_phase: str = "FOCUS"):
+        # Đặt lại trạng thái phiên về trạng thái chờ tại client
         self.timer.stop()
         self.timer_state = "IDLE"
         self.session_id = None
@@ -349,15 +325,15 @@ class PomodoroWindow(QWidget):
         self.update_time_label()
         self.refresh_controls()
 
-    # === UC1: START / PAUSE / RESUME / STOP ===
     def start_session(self):
+        # Bắt đầu phiên mới và giữ đúng pha học hoặc nghỉ hiện tại
         if self.timer_state != "IDLE":
             return
 
         focus = self.focus_spin.value()
         rest = self.break_spin.value()
-        # Lấy planId từ ComboBox (nếu chọn "Không gắn kế hoạch" thì trả về None)
         selected_plan_id = self.plan_combo.currentData()
+        phase_at_start = self.current_phase
 
         self.start_button.setEnabled(False)
         self.status_label.setText("Đang tạo phiên Pomodoro...")
@@ -370,16 +346,17 @@ class PomodoroWindow(QWidget):
                 QMessageBox.warning(self, "Lỗi dữ liệu", "Phản hồi POMODORO_START không có sessionId.")
                 return
 
-            # Cập nhật trạng thái khi thành công
             self.session_id = session_id
             self.focus_minutes = focus
             self.break_minutes = rest
-            self.current_phase = "FOCUS"
-            self.remaining_seconds = focus * 60
+            self.current_phase = phase_at_start
+            self.remaining_seconds = (rest if phase_at_start == "BREAK" else focus) * 60
             self.timer_state = "RUNNING"
             self.timer.start()
 
-            self.status_label.setText(response.get("message") or "Phiên học đang chạy.")
+            self.status_label.setText(
+                "Đang nghỉ ngơi." if phase_at_start == "BREAK" else (response.get("message") or "Phiên học đang chạy.")
+            )
             self.update_time_label()
             self.refresh_controls()
 
@@ -387,7 +364,6 @@ class PomodoroWindow(QWidget):
             self.start_button.setEnabled(True)
             self.status_label.setText("Không thể bắt đầu phiên học.")
 
-        # Sử dụng Builder chuẩn của nhóm để tạo dữ liệu
         payload = ClientPayloadBuilder.build_pomodoro_start_payload(
             req_id=ClientPayloadBuilder.next_request_id(),
             focus_minutes=focus,
@@ -435,6 +411,31 @@ class PomodoroWindow(QWidget):
             lambda _: self.resume_button.setEnabled(True),
         )
 
+    def _finish_stop_ui(self, response: dict, emit_signal: bool = True, refresh_plans: bool = True):
+        # Xử lý cập nhật giao diện và tín hiệu sau khi dừng phiên
+        data = response.get("data") or {}
+        self._reset_session_local(response.get("message") or "Đã kết thúc phiên Pomodoro.", "FOCUS")
+
+        summary = (
+            f"Dự kiến: {data.get('plannedDurationSeconds', 0)} giây\n"
+            f"Thực tế: {data.get('actualDurationSeconds', 0)} giây"
+        )
+        badges = data.get("newlyUnlockedBadges") or []
+        badge_names = [
+            b.get("badgeName", "Huy hiệu mới")
+            for b in badges
+            if isinstance(b, dict) and b.get("isUnlocked", True)
+        ]
+        if badge_names:
+            summary += "\n\nHuy hiệu mới: " + ", ".join(badge_names)
+
+        QMessageBox.information(self, "Kết quả phiên học", summary)
+        if emit_signal:
+            self.session_stop.emit(data)
+        if refresh_plans:
+            self.load_plans()
+        return data
+
     def stop_session(self):
         if self.timer_state == "IDLE" or self.session_id is None:
             return
@@ -452,25 +453,7 @@ class PomodoroWindow(QWidget):
         self.stop_button.setEnabled(False)
 
         def success(response):
-            data = response.get("data") or {}
-            self._reset_session_local(response.get("message") or "Đã kết thúc phiên Pomodoro.", "FOCUS")
-
-            summary = (
-                f"Dự kiến: {data.get('plannedDurationSeconds', 0)} giây\n"
-                f"Thực tế: {data.get('actualDurationSeconds', 0)} giây"
-            )
-            badges = data.get("newlyUnlockedBadges") or []
-            badge_names = [
-                b.get("badgeName", "Huy hiệu mới")
-                for b in badges
-                if isinstance(b, dict) and b.get("isUnlocked", True)
-            ]
-            if badge_names:
-                summary += "\n\nHuy hiệu mới: " + ", ".join(badge_names)
-
-            QMessageBox.information(self, "Kết quả phiên học", summary)
-            self.session_stop.emit(data)
-            self.load_plans()  # update plan list after finish session
+            self._finish_stop_ui(response)
 
         def error(response):
             self.stop_button.setEnabled(True)
@@ -480,7 +463,6 @@ class PomodoroWindow(QWidget):
 
         self.send_api("/api/pomodoro/stop", "POMODORO_STOP", {"sessionId": self.session_id}, success, error)
 
-    # === ĐẾM NGƯỢC VÀ CHUYỂN GIỮA HỌC / NGHỈ ===
     def update_countdown(self):
         if self.timer_state != "RUNNING":
             return
@@ -491,13 +473,37 @@ class PomodoroWindow(QWidget):
             self.switch_phase()
 
     def switch_phase(self):
-        # Luồng: Hết giờ thì dừng hẳn về IDLE, đổi pha và báo để user chủ động bấm Bắt đầu
-        if self.current_phase == "FOCUS":
-            msg = "Đã hết giờ tập trung. Hãy bấm Bắt đầu để vào thời gian nghỉ."
-            self._reset_session_local(msg, "BREAK")
-        else:
-            msg = "Đã hết giờ nghỉ. Hãy bấm Bắt đầu phiên tập trung tiếp theo."
-            self._reset_session_local(msg, "FOCUS")
+        # Hết giờ học thì lưu phiên qua API rồi chuyển sang pha nghỉ
+        if self.current_phase == "FOCUS" and self.session_id is not None:
+            session_id = self.session_id
+            self.timer.stop()
+            self.timer_state = "IDLE"
+            self.session_id = None
+            self.status_label.setText("Đang lưu phiên học...")
+            self.refresh_controls()
+
+            def on_stopped(response):
+                data = response.get("data") or {}
+                self.current_phase = "BREAK"
+                self.remaining_seconds = self.break_minutes * 60
+                self.status_label.setText("Đã hết giờ tập trung. Hãy bấm Bắt đầu để vào thời gian nghỉ.")
+                self.update_time_label()
+                self.refresh_controls()
+                self.session_stop.emit(data)
+                self.load_plans()
+
+            def on_stop_err(_response):
+                self.current_phase = "BREAK"
+                self.remaining_seconds = self.break_minutes * 60
+                self.status_label.setText("Đã hết giờ tập trung. Hãy bấm Bắt đầu để nghỉ.")
+                self.update_time_label()
+                self.refresh_controls()
+
+            self.send_api("/api/pomodoro/stop", "POMODORO_STOP", {"sessionId": session_id}, on_stopped, on_stop_err)
+            return
+
+        msg = "Đã hết giờ nghỉ. Hãy bấm Bắt đầu phiên tập trung tiếp theo."
+        self._reset_session_local(msg, "FOCUS")
         QMessageBox.information(self, "Hết giờ Pomodoro", msg)
 
     def update_time_label(self):
@@ -519,10 +525,9 @@ class PomodoroWindow(QWidget):
         self.focus_spin.setEnabled(is_idle)
         self.break_spin.setEnabled(is_idle)
         self.save_settings_button.setEnabled(is_idle)
-        self.plan_combo.setEnabled(is_idle)  # khóa ComboBox chọn plan khi running/paused
+        self.plan_combo.setEnabled(is_idle)
         self._sync_mini_popup()
 
-    # === UC3: MINI-PLAYER ===
     def _sync_mini_popup(self):
         if self.mini_popup is not None and self.mini_popup.isVisible():
             self.mini_popup.sync_from_owner()
@@ -532,7 +537,6 @@ class PomodoroWindow(QWidget):
             self.mini_popup = PomodoroMiniPlayer(self)
 
             def _on_mini_closed():
-                # Tránh gọi API sync lặp lại nếu trạng thái đã tắt rồi
                 if self.is_mini_player:
                     self.set_mini_player_enabled(False, sync_server=True)
                 else:
@@ -550,7 +554,6 @@ class PomodoroWindow(QWidget):
         )
 
     def on_mini_player_preference_loaded(self, response):
-        # Chỉ lưu preference, không tự bật popup đè lúc mới đăng nhập
         data = response.get("data") or {}
         self.is_mini_player = bool(data.get("isMiniPlayer", False))
         self.mini_button.setText("Ghim")
@@ -594,8 +597,8 @@ class PomodoroWindow(QWidget):
     def toggle_mini_player(self):
         self.set_mini_player_enabled(not self.is_mini_player, sync_server=True)
 
-    # Xử lý case close toàn bộ app: gửi API Stop và thông báo cho MainWindow khi Backend xử lý xong
     def stop_for_app_exit(self, on_success, on_error):
+        # Dừng phiên bắt buộc khi đóng toàn bộ ứng dụng
         if self.timer_state == "IDLE" or self.session_id is None:
             on_success()
             return
@@ -623,13 +626,11 @@ class PomodoroWindow(QWidget):
         if self.mini_popup is not None:
             self.mini_popup.close()
 
-        # Nếu API Stop đã thành công hoặc chưa có phiên Pomodoro thì đóng bình thường
         if self._allow_close or self.timer_state == "IDLE" or self.session_id is None:
             self.timer.stop()
             event.accept()
             return
 
-        # Hỏi xác nhận trước khi đóng cửa sổ
         confirm = QMessageBox.question(
             self,
             "Kết thúc phiên Pomodoro",
@@ -642,7 +643,6 @@ class PomodoroWindow(QWidget):
             event.ignore()
             return
 
-        # Chọn xác nhận kết thúc phiên
         event.ignore()
         self.stop_button.setEnabled(False)
 

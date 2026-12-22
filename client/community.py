@@ -47,6 +47,33 @@ class GroupPage(QWidget): # UC 19 - 20
         self._groups = []
         self._build_ui()
         self._load_plans() # Gọi API lấy danh sách Kế hoạch để đưa vào ComboBox
+        self._load_groups()
+
+    def _load_groups(self):
+        # Luồng: Gọi GROUP_GET_LIST để tải lại các nhóm đã tham gia/tạo từ server
+        self.api.get_group_list(
+            token=self.token,
+            on_response=self._on_groups_loaded,
+            on_error=lambda _: self._render_groups(),
+        )
+
+    def _on_groups_loaded(self, resp: dict):
+        if not resp.get("success"):
+            self._render_groups()
+            return
+
+        data = resp.get("data") or {}
+        groups = data.get("groups") or []
+        if isinstance(groups, list):
+            self._groups = [
+                {
+                    "groupId": g.get("groupId"),
+                    "planName": g.get("planName") or g.get("groupName") or "Nhóm",
+                }
+                for g in groups
+                if isinstance(g, dict)
+            ]
+        self._render_groups()
 
     def _render_groups(self):
         clear_layout(self.groups_lay)
@@ -328,8 +355,12 @@ class GroupPage(QWidget): # UC 19 - 20
             self.join_status.show()
             self.join_input.clear()
             self._add_group_if_missing(plan_name, data.get("groupId"))
+            self._load_groups()
         else:
-            self._handle_error(resp.get("message", "Mã không hợp lệ hoặc đã hết hạn."))
+            msg = resp.get("message", "Mã không hợp lệ hoặc đã hết hạn.")
+            self._handle_error(msg)
+            if "đã tham gia" in msg.lower():
+                self._load_groups()
 
     def _handle_error(self, msg: str):
         self.btn_create.setEnabled(True)

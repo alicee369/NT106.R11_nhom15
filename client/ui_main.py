@@ -46,8 +46,6 @@ class PlaceholderPage(QWidget):
 
         layout.addWidget(card)
 
-
-# [NEW] Màn hình menu chính sau khi đăng nhập, gồm thanh cuộn bên trái và khu vực hiển thị trang
 class MainMenuPage(QWidget):
     """Màn hình menu chính sau khi đăng nhập, gồm thanh cuộn bên trái và QStackedWidget."""
 
@@ -195,6 +193,7 @@ class MainMenuPage(QWidget):
         self.achievements_page.badges_loaded.connect(
             self.profile_window.update_badges
         )
+        self.achievements_page.load_badges_from_api()
 
     def switch_page(self, key: str):
         target = self.pages.get(key)
@@ -218,8 +217,11 @@ class MainMenuPage(QWidget):
             text = active_btn.text()
             self.section_label.setText(text.split("  ", 1)[-1] if "  " in text else text)
 
-        if key == "profile" and hasattr(self.profile_window, "fetch_profile_data"):
-            self.profile_window.fetch_profile_data()
+        if key == "profile":
+            if hasattr(self.profile_window, "fetch_profile_data"):
+                self.profile_window.fetch_profile_data()
+            if hasattr(self, "achievements_page"):
+                self.achievements_page.load_badges_from_api()
         if key == "pomodoro" and hasattr(self.pomodoro_page, "load_plans"):
             self.pomodoro_page.load_plans()
 
@@ -337,8 +339,13 @@ class MainMenuPage(QWidget):
     def closeEvent(self, event):
         if hasattr(self, "reminder_timer"):
             self.reminder_timer.stop()
+        if hasattr(self, "achievements_page") and hasattr(self.achievements_page, "shutdown"):
+            self.achievements_page.shutdown()
+        if hasattr(self, "profile_window") and hasattr(self.profile_window, "cleanup_workers"):
+            self.profile_window.cleanup_workers()
+        if hasattr(self, "api_manager"):
+            self.api_manager.shutdown()
         super().closeEvent(event)
-
 class MainWindow(QWidget):
     def __init__(self):
         super().__init__()
@@ -382,7 +389,7 @@ class MainWindow(QWidget):
         layout.addWidget(self.stacked_widget)
 
         self.setLayout(layout)
-        self._apply_menu_styles()  # [NEW] Áp dụng stylesheet cho thanh cuộn menu và các trang con
+        self._apply_menu_styles()  # Áp dụng stylesheet cho thanh cuộn menu và các trang con
 
     # TỪ LOGIN SANG MAINMENUPAGE
     def on_login_success(self, token: str):
@@ -400,31 +407,13 @@ class MainWindow(QWidget):
         self.resize(1140, 720)
         self.center_window()
 
-        # CŨ: LOGIN->PROFILE
-        # if hasattr(self, 'profile_page') and self.profile_page is not None: # Nếu profile đã tồn tại và có giá trị thì remove và delete tránh memory leak
-        #     self.stacked_widget.removeWidget(self.profile_page)
-        #     self.profile_page.deleteLater()
-
-        # self.profile_page = ProfileWindow(token)  
-        
-        # # Xử lý case nếu tk bị xóa thì quay về login page
-        # self.profile_page.account_deleted.connect(self.on_account_deleted)
-
-        # #Xử lý case logout thì quay về login page
-        # self.profile_page.logged_out.connect(self.on_logged_out)
-
-        # self.stacked_widget.addWidget(self.profile_page)
-        # self.stacked_widget.setCurrentWidget(self.profile_page)
-        # self.resize(960, 640)  
-        # self.center_window()
-
-    # [NEW] Hàm dùng chung để dọn phiên hiện tại và quay lại màn hình đăng nhập
     def _reset_to_login(self):
         self.login_page.username_input.clear()
         self.login_page.password_input.clear()
         self.stacked_widget.setCurrentIndex(0)
 
         if self.main_menu_page is not None:
+            self.main_menu_page.close()
             self.stacked_widget.removeWidget(self.main_menu_page)
             self.main_menu_page.deleteLater()
             self.main_menu_page = None

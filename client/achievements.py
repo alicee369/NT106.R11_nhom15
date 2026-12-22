@@ -12,70 +12,6 @@ from api_client import ClientPayloadBuilder
 from api_worker import APIRequestManager
 from badge_display_bar import BadgeDisplayBar
 
-# DÙNG ĐỂ TEST TĨNH, KHI KHÔNG CÓ DATABASE
-STATIC_BADGES: list[dict[str, Any]] = [
-    {
-        "badgeId": 1, "badgeName": "Khởi Đầu Êm Ái", "iconUrl": "",
-        "description": "Hoàn thành phiên Pomodoro đầu tiên",
-        "isUnlocked": True, "isDisplayed": True, 
-        "unlockedAt": "2026-01-02T08:30:00Z", "theme": "sprout",
-    },
-    {
-        "badgeId": 2, "badgeName": "Chuỗi Lửa 7 Ngày", "iconUrl": "",
-        "description": "Học đều đặn liên tục 7 ngày",
-        "isUnlocked": True, "isDisplayed": True, 
-        "unlockedAt": "2026-01-04T21:15:00Z", "theme": "flame",
-    },
-    {
-        "badgeId": 3, "badgeName": "Tia Chớp Tập Trung", "iconUrl": "",
-        "description": "Tích lũy 600 phút học tập trung",
-        "isUnlocked": True, "isDisplayed": False, 
-        "unlockedAt": "2026-01-05T16:40:00Z", "theme": "bolt",
-    },
-    {
-        "badgeId": 4, "badgeName": "Mọt Sách Chăm Chỉ", "iconUrl": "",
-        "description": "Tạo 20 ghi chú tài liệu học tập",
-        "isUnlocked": True, "isDisplayed": False, 
-        "unlockedAt": "2026-01-06T10:00:00Z", "theme": "book",
-    },
-    {
-        "badgeId": 5, "badgeName": "Xạ Thủ Mục Tiêu", "iconUrl": "",
-        "description": "Hoàn thành 3 kế hoạch học tập đúng hạn",
-        "isUnlocked": False, "isDisplayed": False, 
-        "unlockedAt": None, "theme": "target",
-    },
-    {
-        "badgeId": 6, "badgeName": "Tên Lửa Tăng Tốc", "iconUrl": "",
-        "description": "Học 4 giờ liên tục trong một ngày",
-        "isUnlocked": True, "isDisplayed": False, 
-        "unlockedAt": "2026-01-07T22:00:00Z", "theme": "rocket",
-    },
-    {
-        "badgeId": 7, "badgeName": "Chim Sớm", "iconUrl": "",
-        "description": "Bắt đầu phiên học trước 6h sáng",
-        "isUnlocked": False, "isDisplayed": False, 
-        "unlockedAt": None, "theme": "sun",
-    },
-    {
-        "badgeId": 8, "badgeName": "Khiên Kiên Trì", "iconUrl": "",
-        "description": "Hoàn thành 25 phiên học không bỏ dở",
-        "isUnlocked": False, "isDisplayed": False, 
-        "unlockedAt": None, "theme": "shield",
-    },
-    {
-        "badgeId": 9, "badgeName": "Vương Miện 100 Giờ", "iconUrl": "",
-        "description": "Đạt mốc 6.000 phút học trên hệ thống",
-        "isUnlocked": False, "isDisplayed": False, 
-        "unlockedAt": None, "theme": "crown",
-    },
-    {
-        "badgeId": 10, "badgeName": "Cú Đêm Chăm Chỉ", "iconUrl": "",
-        "description": "Học tập trung sau 22h đêm",
-        "isUnlocked": False, "isDisplayed": False, 
-        "unlockedAt": None, "theme": "owl",
-    },
-]
-
 def format_date_dd_mm_yyyy(raw_date: Any) -> str:
     if not raw_date:
         return "Chưa đạt"
@@ -191,7 +127,9 @@ class MedallionCanvas(QWidget):
         "sun": ("#F59E0B", "#FCD34D", "☀️"),
     }
 
-    def __init__(self, theme: str, is_unlocked: bool, size: int = 110, parent: QWidget | None = None):
+    def __init__(
+        self, theme: str, is_unlocked: bool, size: int = 110, parent: QWidget | None = None
+    ):
         super().__init__(parent)
         self.theme = theme
         self.is_unlocked = is_unlocked
@@ -201,58 +139,62 @@ class MedallionCanvas(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
         w, h = float(self.width()), float(self.height())
         cx, cy = w / 2.0, h / 2.0
-        radius = min(w, h) / 2.0 - 6.0
+        outer_r = min(w, h) / 2.0 - 2.0
 
         main_hex, accent_hex, glyph = self.THEMES.get(self.theme, self.THEMES["star"])
 
-        # Thiết lập màu sắc
         if self.is_unlocked:
-            accent_color = QColor(accent_hex); accent_color.setAlpha(65)
-            main_color = QColor(main_hex)
-            inner_color = QColor("#1E293B")
-            border_color = QColor(accent_hex)
+            ring_color = QColor(main_hex)
+            rim_color = QColor(accent_hex)
+            inner_color = QColor("#162033")
+            dot_color = QColor(accent_hex)
             glyph_text, glyph_color = glyph, QColor("#FFFFFF")
         else:
-            accent_color = QColor("#334155"); accent_color.setAlpha(45)
-            main_color = QColor("#1E293B")
+            ring_color = QColor("#334155")
+            rim_color = QColor("#475569")
             inner_color = QColor("#131A2A")
-            border_color = QColor("#334155")
+            dot_color = QColor("#64748B")
             glyph_text, glyph_color = "🔒", QColor("#64748B")
 
-        # Hào quang ngoài
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(accent_color)
-        painter.drawEllipse(QPointF(cx, cy), radius + 3.0, radius + 3.0)
+        # Viền ngoài mảnh
+        painter.setPen(QPen(rim_color, max(1.5, outer_r * 0.06)))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(QPointF(cx, cy), outer_r, outer_r)
 
-        # Thân huy chương
-        painter.setBrush(main_color)
-        painter.setPen(QPen(border_color, 2.0))
-        painter.drawEllipse(QPointF(cx, cy), radius, radius)
+        # Vành huy hiệu dày (giống ảnh mẫu)
+        ring_thickness = max(4.0, outer_r * 0.24)
+        ring_r = outer_r - ring_thickness / 2.0 - 1.0
+        painter.setPen(QPen(ring_color, ring_thickness))
+        painter.drawEllipse(QPointF(cx, cy), ring_r, ring_r)
 
-        # Vòng tròn bên trong
-        inner_r = radius * 0.76
+        # Lõi tròn bên trong
+        inner_r = outer_r - ring_thickness - 1.5
+        painter.setPen(QPen(rim_color.darker(130), 1.0))
         painter.setBrush(inner_color)
-        painter.setPen(QPen(QColor(border_color.red(), border_color.green(), border_color.blue(), 110), 1.2))
         painter.drawEllipse(QPointF(cx, cy), inner_r, inner_r)
 
-        # Chấm sao trang trí
-        if self.is_unlocked:
-            painter.setBrush(QColor(accent_hex))
+        # Chấm tròn nằm trên vành
+        if self.is_unlocked and outer_r >= 20:
+            dot_r = max(1.4, ring_thickness * 0.22)
             painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(dot_color)
             for deg in (-60, 0, 60, 120, 180, 240):
                 rad = math.radians(deg)
-                dx = cx + (radius - 4.0) * math.cos(rad)
-                dy = cy + (radius - 4.0) * math.sin(rad)
-                painter.drawEllipse(QPointF(dx, dy), 2.2, 2.2)
+                dx = cx + ring_r * math.cos(rad)
+                dy = cy + ring_r * math.sin(rad)
+                painter.drawEllipse(QPointF(dx, dy), dot_r, dot_r)
 
-        # Icon ở giữa
+        # Icon nằm gọn trong lõi (không đè lên vành)
+        box_size = inner_r * 1.45
+        icon_rect = QRectF(cx - box_size / 2.0, cy - box_size / 2.0, box_size, box_size)
         font = QFont()
-        font.setPointSize(32 if self.is_unlocked else 24) 
+        font.setPixelSize(max(10, int(inner_r * (1.05 if self.is_unlocked else 0.85))))
         painter.setFont(font)
         painter.setPen(glyph_color)
-        painter.drawText(QRectF(0, 0, w, h), Qt.AlignmentFlag.AlignCenter, glyph_text)
+        painter.drawText(icon_rect, Qt.AlignmentFlag.AlignCenter, glyph_text)
         painter.end()
 
 class AchievementsWindow(QWidget):
@@ -386,3 +328,7 @@ class AchievementsWindow(QWidget):
                     widget.checkbox.setChecked(not checked) # Đảo ngược lại
                     widget.checkbox.blockSignals(False)
                     break
+
+    def shutdown(self): # Tránh lỗi QThread: Destroyed while thread '' is still running.
+        self.display_bar.shutdown()
+        self.api.shutdown()

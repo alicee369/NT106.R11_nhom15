@@ -1,21 +1,32 @@
-import random
-from api_worker import APIWorker
+from pathlib import Path
 from api_client import ClientPayloadBuilder
-from update_profile import EditProfileWindow # tích hợp gd upadte_profile
+from api_worker import APIRequestManager
+from update_profile import EditProfileWindow
 from achievements import MedallionCanvas
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout,
-    QFrame, QGridLayout, QMessageBox, QInputDialog, QLineEdit
+    QWidget,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QHBoxLayout,
+    QFrame,
+    QGridLayout,
+    QMessageBox,
+    QInputDialog,
+    QLineEdit,
 )
 from PySide6.QtCore import Qt, Signal
 
+
 class ProfileWindow(QWidget):
     account_deleted = Signal()
-    logged_out = Signal() #báo đx thành công
+    logged_out = Signal()
 
     def __init__(self, token: str):
         super().__init__()
         self.token = token
+        self.api = APIRequestManager(self)
         self.setWindowTitle("Study Management - Hồ sơ cá nhân")
         self.resize(960, 640)
         self.setMinimumSize(800, 560)
@@ -24,7 +35,6 @@ class ProfileWindow(QWidget):
         main_layout.setContentsMargins(32, 26, 32, 26)
         main_layout.setSpacing(22)
 
-        # Header
         header_layout = QHBoxLayout()
         header_layout.addWidget(QLabel("◈ StudyManagement", objectName="brandTitle"))
         header_layout.addStretch()
@@ -32,9 +42,13 @@ class ProfileWindow(QWidget):
 
         main_layout.addLayout(header_layout)
         main_layout.addWidget(QLabel("Hồ sơ cá nhân", objectName="pageTitle"))
-        main_layout.addWidget(QLabel("Xem thông tin tài khoản và hồ sơ cá nhân của bạn.", objectName="pageDescription"))
+        main_layout.addWidget(
+            QLabel(
+                "Xem thông tin tài khoản và hồ sơ cá nhân của bạn.",
+                objectName="pageDescription",
+            )
+        )
 
-        # Profile Card
         profile_card = QFrame(objectName="profileCard")
         profile_layout = QHBoxLayout(profile_card)
         profile_layout.setContentsMargins(24, 24, 24, 24)
@@ -43,36 +57,39 @@ class ProfileWindow(QWidget):
         self.avatar = QLabel("??", objectName="avatar")
         self.avatar.setFixedSize(82, 82)
         self.avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        
+
         user_info_layout = QVBoxLayout()
         user_info_layout.setSpacing(7)
         self.full_name = QLabel("Đang tải thông tin...", objectName="fullName")
         user_info_layout.addWidget(self.full_name)
-        user_info_layout.addWidget(QLabel("Thành viên StudyManagement", objectName="userRole"))
+        user_info_layout.addWidget(
+            QLabel("Thành viên StudyManagement", objectName="userRole")
+        )
 
         self.badges_layout = QHBoxLayout()
         self.badges_layout.setSpacing(10)
         self.badges_layout.setAlignment(Qt.AlignmentFlag.AlignLeft)
         user_info_layout.addLayout(self.badges_layout)
-        
+
         user_info_layout.addWidget(QLabel("Hồ sơ người dùng", objectName="profileNote"))
         user_info_layout.addStretch()
 
-        
-                                   
         profile_layout.addWidget(self.avatar)
         profile_layout.addLayout(user_info_layout)
         profile_layout.addStretch()
         main_layout.addWidget(profile_card)
 
-        # Details Card
         details_card = QFrame(objectName="detailsCard")
         details_layout = QVBoxLayout(details_card)
         details_layout.setContentsMargins(24, 24, 24, 24)
         details_layout.setSpacing(18)
 
         details_layout.addWidget(QLabel("Thông tin cá nhân", objectName="detailsTitle"))
-        details_layout.addWidget(QLabel("Các thông tin hiện có trong hồ sơ của bạn.", objectName="detailsSubtitle"))
+        details_layout.addWidget(
+            QLabel(
+                "Các thông tin hiện có trong hồ sơ của bạn.", objectName="detailsSubtitle"
+            )
+        )
 
         self.info_grid = QGridLayout()
         self.info_grid.setHorizontalSpacing(24)
@@ -81,19 +98,26 @@ class ProfileWindow(QWidget):
         details_layout.addStretch()
         main_layout.addWidget(details_card, 1)
 
-        # Footer & Action Buttons
         footer_layout = QHBoxLayout()
         update_btn = QPushButton("Cập nhật hồ sơ", clicked=self.handle_update_prompt)
-        logout_btn = QPushButton("Đăng xuất", clicked=self.handle_logout, styleSheet="background-color: #374151; color: white;")
-        delete_btn = QPushButton("Xóa tài khoản", clicked=self.handle_delete_account, styleSheet="background-color: #DC2626; color: white;")
-        close_btn = QPushButton("Đóng", clicked=self.close)
+        logout_btn = QPushButton(
+            "Đăng xuất",
+            clicked=self.handle_logout,
+            styleSheet="background-color: #374151; color: white;",
+        )
+        delete_btn = QPushButton(
+            "Xóa tài khoản",
+            clicked=self.handle_delete_account,
+            styleSheet="background-color: #DC2626; color: white;",
+        )
 
-        footer_layout.addWidget(QLabel("Thông tin hồ sơ • Chế độ xem", objectName="footerNote"))
+        footer_layout.addWidget(
+            QLabel("Thông tin hồ sơ • Chế độ xem", objectName="footerNote")
+        )
         footer_layout.addStretch()
         footer_layout.addWidget(update_btn)
         footer_layout.addWidget(logout_btn)
         footer_layout.addWidget(delete_btn)
-        footer_layout.addWidget(close_btn)
         main_layout.addLayout(footer_layout)
 
         self.setStyleSheet("""
@@ -116,37 +140,33 @@ class ProfileWindow(QWidget):
         self.fetch_profile_data()
 
     def fetch_profile_data(self):
-        req_id = random.randint(1000, 9999)
-        # Payload chuẩn UC25
+        if not self.token:
+            return
         payload = {
             "action": "PROFILE_GET",
-            "requestId": req_id,
-            "data": {}
+            "requestId": ClientPayloadBuilder.next_request_id(),
+            "data": {},
         }
-        self.worker = APIWorker(f"{ClientPayloadBuilder.BASE_URL}/api/profile", payload, ClientPayloadBuilder.build_auth_header(self.token))
-        self.worker.response_signal.connect(self.on_profile_response)
-        self.worker.error_signal.connect(self.on_profile_error)
-        self.worker.start()
+        self.api.send(
+            payload=payload,
+            token=self.token,
+            url=f"{ClientPayloadBuilder.BASE_URL}/api/profile",
+            on_response=self.on_profile_response,
+            on_error=self.on_profile_error,
+        )
 
     def on_profile_response(self, response):
-        print("Phản hồi API hồ sơ:", response) # xem dl thực tế
-
         if response.get("success") is not True:
             QMessageBox.warning(
                 self,
                 "Không thể tải hồ sơ",
-                response.get("message") or "Máy chủ không trả về thông tin hồ sơ."
+                response.get("message") or "Máy chủ không trả về thông tin hồ sơ.",
             )
             return
 
         data = response.get("data")
-
         if not isinstance(data, dict):
-            QMessageBox.warning(
-                self,
-                "Lỗi dữ liệu",
-                "Dữ liệu hồ sơ trả về không hợp lệ."
-            )
+            QMessageBox.warning(self, "Lỗi dữ liệu", "Dữ liệu hồ sơ trả về không hợp lệ.")
             return
 
         user_id = data.get("userId")
@@ -154,148 +174,169 @@ class ProfileWindow(QWidget):
         display_name = data.get("displayName")
         join_date = data.get("joinDate")
 
-        # Cập nhật tên hiển thị trên thẻ hồ sơ
         name = display_name or username or "Người dùng"
         self.full_name.setText(str(name))
-
-        # Cập nhật chữ viết tắt trên avatar
         self.avatar.setText(str(name)[:2].upper())
 
-        # Xóa các ô thông tin cũ trước khi tạo lại
         while self.info_grid.count():
             item = self.info_grid.takeAt(0)
-            widget = item.widget()
+            if item.widget() is not None:
+                item.widget().deleteLater()
 
-            if widget is not None:
-                widget.deleteLater()
+        fields = [
+            ("Mã số người dùng (userId)", user_id),
+            ("Tên đăng nhập", username),
+            ("Họ và tên hiển thị", display_name),
+            ("Ngày tham gia hệ thống", join_date),
+        ]
+        for idx, (label, val) in enumerate(fields):
+            self.info_grid.addWidget(
+                self.create_info_field(
+                    label, str(val) if val is not None else "Chưa có dữ liệu"
+                ),
+                idx // 2,
+                idx % 2,
+            )
 
-        # Hiển thị dữ liệu lấy từ API
-        self.info_grid.addWidget(
-            self.create_info_field(
-                "Mã số người dùng (userId)",
-                str(user_id) if user_id is not None else "Chưa có dữ liệu"
-            ),
-            0, 0
-        )
+        displayed_badges = data.get("displayedBadges")
+        if isinstance(displayed_badges, list):
+            self._render_displayed_badges(displayed_badges[:3])
 
-        self.info_grid.addWidget(
-            self.create_info_field(
-                "Tên đăng nhập",
-                str(username) if username else "Chưa có dữ liệu"
-            ),
-            0, 1
-        )
-
-        self.info_grid.addWidget(
-            self.create_info_field(
-                "Họ và tên hiển thị",
-                str(display_name) if display_name else "Chưa có dữ liệu"
-            ),
-            1, 0
-        )
-
-        self.info_grid.addWidget(
-            self.create_info_field(
-                "Ngày tham gia hệ thống",
-                str(join_date) if join_date else "Chưa có dữ liệu"
-            ),
-            1, 1
-        )
-    def on_profile_error(self, error_msg): # khi API không kết nối được hoặc xảy ra lỗi, sẽ biết lỗi cụ thể thay vì chỉ thấy một thông báo chung.
+    def on_profile_error(self, error_msg):
         self.full_name.setText("Không thể tải hồ sơ")
+        QMessageBox.warning(self, "Lỗi tải hồ sơ", error_msg)
 
-        QMessageBox.warning(
-            self,
-            "Lỗi tải hồ sơ",
-            error_msg
-        )
-    
     def create_info_field(self, label_text, value_text):
-        field = QFrame(styleSheet="QFrame { background-color: #0F172A; border: 1px solid #303B53; border-radius: 9px; }")
+        field = QFrame(
+            styleSheet="QFrame { background-color: #0F172A; border: 1px solid #303B53; border-radius: 9px; }"
+        )
         field.setMinimumHeight(88)
         layout = QVBoxLayout(field)
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(8)
-        layout.addWidget(QLabel(label_text, styleSheet="color: #94A3B8; font-size: 12px; border: none; background: transparent;"))
-        layout.addWidget(QLabel(value_text, styleSheet="color: #F8FAFC; font-size: 14px; font-weight: bold; border: none; background: transparent;", wordWrap=True))
+        layout.addWidget(
+            QLabel(
+                label_text,
+                styleSheet="color: #94A3B8; font-size: 12px; border: none; background: transparent;",
+            )
+        )
+        layout.addWidget(
+            QLabel(
+                value_text,
+                styleSheet="color: #F8FAFC; font-size: 14px; font-weight: bold; border: none; background: transparent;",
+                wordWrap=True,
+            )
+        )
         layout.addStretch()
         return field
 
     def handle_update_prompt(self):
-        # UC26: Cập nhật thông tin cá nhân
-        # Mở cửa sổ EditProfileWindow chuyên nghiệp thay vì QInputDialog
         self.edit_window = EditProfileWindow(self.token)
-        self.edit_window.profile_updated.connect(self.fetch_profile_data)  # Tự động làm mới dữ liệu khi cập nhật xong
+        self.edit_window.profile_updated.connect(self.fetch_profile_data)
         self.edit_window.show()
 
     def handle_delete_account(self):
-        # UC27: Xóa tài khoản
-        password, ok = QInputDialog.getText(self, "Xóa tài khoản vĩnh viễn", "Nhập mật khẩu để xác nhận xóa:", QLineEdit.EchoMode.Password)
-        if not ok or not password: return
+        password, ok = QInputDialog.getText(
+            self,
+            "Xóa tài khoản vĩnh viễn",
+            "Nhập mật khẩu để xác nhận xóa:",
+            QLineEdit.EchoMode.Password,
+        )
+        if not ok or not password:
+            return
 
-        req_id = random.randint(1000, 9999)
         payload = {
             "action": "PROFILE_DELETE",
-            "requestId": req_id,
-            "data": {
-                "passwordToConfirm": password
-            }
+            "requestId": ClientPayloadBuilder.next_request_id(),
+            "data": {"passwordToConfirm": password},
         }
-        self.delete_worker = APIWorker(f"{ClientPayloadBuilder.BASE_URL}/api/profile/delete", payload, ClientPayloadBuilder.build_auth_header(self.token))
-        self.delete_worker.response_signal.connect(lambda res: [QMessageBox.information(self, "Thông báo", res.get("message")), self.account_deleted.emit(), self.close()] if res.get("success") else QMessageBox.critical(self, "Lỗi", res.get("message")))
-        self.delete_worker.error_signal.connect(lambda err: QMessageBox.critical(self, "Lỗi mạng", err))
-        self.delete_worker.start()
+
+        def on_res(res):
+            if res.get("success"):
+                QMessageBox.information(self, "Thông báo", res.get("message"))
+                self.account_deleted.emit()
+            else:
+                QMessageBox.critical(self, "Lỗi", res.get("message"))
+
+        self.api.send(
+            payload=payload,
+            token=self.token,
+            url=f"{ClientPayloadBuilder.BASE_URL}/api/profile/delete",
+            on_response=on_res,
+            on_error=lambda err: QMessageBox.critical(self, "Lỗi mạng", err),
+        )
 
     def handle_logout(self):
-        # UC24: Đăng xuất phiên làm việc
         confirm = QMessageBox.question(
             self,
             "Xác nhận đăng xuất",
             "Bạn có chắc chắn muốn kết thúc phiên làm việc?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No
+            QMessageBox.StandardButton.No,
         )
         if confirm != QMessageBox.StandardButton.Yes:
             return
 
-        req_id = random.randint(1000, 9999)
         payload = {
-            "action": "LOGOUT",
-            "requestId": req_id,
-            "data": {}
+            "action": "AUTH_LOGOUT",
+            "requestId": ClientPayloadBuilder.next_request_id(),
+            "data": {},
         }
-        
-        # 1. Gọi API logout tới server 
-        self.logout_worker = APIWorker(f"{ClientPayloadBuilder.BASE_URL}/api/auth/logout", payload, ClientPayloadBuilder.build_auth_header(self.token))
-        
+
         def on_logout_success(res):
             if res.get("success"):
-                # Xóa sạch biến token lưu trữ ở máy
-                self.token = None                
-                
-                # Bắn tín hiệu logout ra ui_main.py để quay về màn hình đăng nhập
+                self.token = None
                 self.logged_out.emit()
-                self.close()
             else:
                 QMessageBox.critical(self, "Lỗi", res.get("message"))
 
-        self.logout_worker.response_signal.connect(on_logout_success)
-        self.logout_worker.error_signal.connect(lambda err: QMessageBox.critical(self, "Lỗi mạng", err))
-        self.logout_worker.start()
+        self.api.send(
+            payload=payload,
+            token=self.token,
+            url=f"{ClientPayloadBuilder.BASE_URL}/api/auth/logout",
+            on_response=on_logout_success,
+            on_error=lambda err: QMessageBox.critical(self, "Lỗi mạng", err),
+        )
 
     def update_badges(self, all_badges: list[dict]):
-        """Tự động chạy khi Achievements phát tín hiệu"""
-        displayed = [b for b in all_badges if b.get("isDisplayed") is True]
-        
+        displayed = [
+            b
+            for b in (all_badges or [])
+            if isinstance(b, dict) and b.get("isDisplayed") is True
+        ][:3]
+        self._render_displayed_badges(displayed)
+
+    def _render_displayed_badges(self, displayed: list[dict]):
         while self.badges_layout.count():
             item = self.badges_layout.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
 
+        size = 45
         for badge in displayed:
-            theme = badge.get("theme", "star")
-            icon_widget = MedallionCanvas(theme=theme, is_unlocked=True, size=45)
+            tooltip = str(badge.get("badgeName") or "")
+            icon_url = str(badge.get("iconUrl") or "").strip()
+            path = Path(icon_url) if icon_url else None
+
+            if path and path.exists():
+                icon_widget = QLabel()
+                icon_widget.setFixedSize(size, size)
+                icon_widget.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                pix = QPixmap(str(path)).scaled(
+                    size,
+                    size,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                icon_widget.setPixmap(pix)
+            else:
+                theme = str(badge.get("theme") or "star")
+                icon_widget = MedallionCanvas(theme=theme, is_unlocked=True, size=size)
+
+            icon_widget.setToolTip(tooltip)
             self.badges_layout.addWidget(icon_widget)
 
         self.badges_layout.addStretch()
-        
+
+    def cleanup_workers(self):
+        self.api.shutdown()

@@ -9,9 +9,7 @@ from PySide6.QtWidgets import (
 from api_client import ClientPayloadBuilder
 from api_worker import APIRequestManager
 
-# ============================================================
 # WIDGET BIỂU ĐỒ CỘT (UC16)
-# ============================================================
 class BarChartWidget(QWidget):
     """Vẽ biểu đồ cột bằng QPainter."""
 
@@ -90,10 +88,7 @@ class BarChartWidget(QWidget):
                 int(slot), 20, Qt.AlignmentFlag.AlignCenter, label
             )
 
-
-# ============================================================
 # THẺ TÓM TẮT CHỈ SỐ
-# ============================================================
 class SummaryCard(QFrame):
     def __init__(self, icon: str, title: str, value: str, accent: str = "#A78BFA"):
         super().__init__(objectName="summaryCard")
@@ -121,10 +116,7 @@ class SummaryCard(QFrame):
     def set_value(self, value: str):
         self.value_label.setText(value)
 
-
-# ============================================================
 # TRANG THỐNG KÊ HỌC TẬP & TIẾN ĐỘ PLAN (UC16 + UC13)
-# ============================================================
 class StatisticPage(QWidget):
     def __init__(self, token: str, parent=None):
         super().__init__(parent)
@@ -441,7 +433,7 @@ class GPACalculatorPage(QWidget):
         sl.setSpacing(10)
 
         head = QHBoxLayout()
-        head.addWidget(self._lbl("Điểm thành phần hiện có (Hệ 10)", bold=True, size=14))
+        head.addWidget(self._lbl("Điểm thành phần:", bold=True, size=14))
         head.addStretch()
         btn_add = QPushButton("➕ Thêm đầu điểm")
         btn_add.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -652,9 +644,6 @@ class GPACalculatorPage(QWidget):
         QMessageBox.warning(self, "Lỗi kết nối", msg)
 
 
-# ============================================================
-# WINDOW CHÍNH GỘP 2 TAB
-# ============================================================
 class StatisticsWindow(QWidget):
     def __init__(self, token: str, parent=None):
         super().__init__(parent)

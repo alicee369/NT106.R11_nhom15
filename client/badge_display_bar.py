@@ -1,5 +1,5 @@
 from api_client import ClientPayloadBuilder
-from api_worker import APIWorker
+from api_worker import APIRequestManager
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
@@ -13,19 +13,16 @@ MAX_DISPLAY_BADGES = 3
 
 
 class BadgeDisplayBar(QFrame):
-    """
-    Thanh điều khiển trưng bày huy hiệu"""
+    """Thanh điều khiển trưng bày huy hiệu."""
 
-    # Phát danh sách badgeId vừa lưu thành công để Profile đồng bộ
     display_saved = Signal(list)
-    # Phát danh sách badgeId cũ nếu lưu thất bại thì hoàn tác checkbox
     selection_reverted = Signal(list)
 
     def __init__(self, token: str, max_display: int = MAX_DISPLAY_BADGES, parent=None):
         super().__init__(parent)
         self.token = token
         self.max_display = max_display
-        self.workers: list[APIWorker] = []
+        self.api = APIRequestManager(self)
 
         self.unlocked_ids: set[int] = set()
         self.selected_ids: list[int] = []
@@ -57,7 +54,6 @@ class BadgeDisplayBar(QFrame):
         layout.addWidget(self.save_btn)
 
     def sync_from_badges(self, badges: list[dict]):
-        """Gọi hàm này sau khi tải xong danh sách từ /api/badge/list."""
         self.unlocked_ids.clear()
         self.selected_ids.clear()
 
@@ -67,6 +63,7 @@ class BadgeDisplayBar(QFrame):
             bid = b.get("badgeId")
             if bid is None:
                 continue
+            bid = int(bid)
             if b.get("isUnlocked"):
                 self.unlocked_ids.add(bid)
                 if b.get("isDisplayed"):
@@ -77,9 +74,7 @@ class BadgeDisplayBar(QFrame):
         self._update_counter()
 
     def handle_card_toggle(self, badge_id: int, checked: bool) -> bool:
-        """
-        Gọi hàm này khi người dùng tick/bỏ tick 1 thẻ huy hiệu.
-        Trả về True nếu hợp lệ; trả về False nếu vi phạm (chưa mở khóa hoặc quá giới hạn)"""
+        badge_id = int(badge_id)
         if badge_id not in self.unlocked_ids:
             QMessageBox.warning(
                 self,
@@ -119,26 +114,10 @@ class BadgeDisplayBar(QFrame):
             )
             return
 
-        payload = {
-            "action": "BADGE_SET_DISPLAY",
-            "requestId": ClientPayloadBuilder.next_request_id(),
-            "data": {"badgeIds": list(self.selected_ids)},
-        }
-        url = f"{ClientPayloadBuilder.BASE_URL}/api/badge/display"
-        headers = ClientPayloadBuilder.build_auth_header(self.token)
-
         self.save_btn.setEnabled(False)
         self.save_btn.setText("Đang lưu...")
 
-        worker = APIWorker(url, payload, headers)
-        self.workers.append(worker)
-
-        def cleanup():
-            if worker in self.workers:
-                self.workers.remove(worker)
-
         def on_response(response: dict):
-            cleanup()
             self.save_btn.setEnabled(True)
             self.save_btn.setText("Lưu trưng bày")
 
@@ -156,28 +135,34 @@ class BadgeDisplayBar(QFrame):
                 message = (
                     response.get("message") or "Không thể cập nhật huy hiệu trưng bày."
                 )
-                if error_code == "BADGE_LIMIT_EXCEEDED":
-                    QMessageBox.warning(self, "Vượt giới hạn trưng bày", message)
-                else:
-                    QMessageBox.warning(self, "Yêu cầu không thành công", message)
+                title = (
+                    "Vượt giới hạn trưng bày"
+                    if error_code == "BADGE_LIMIT_EXCEEDED"
+                    else "Yêu cầu không thành công"
+                )
+                QMessageBox.warning(self, title, message)
                 self._rollback()
 
         def on_error(error_message: str):
-            cleanup()
             self.save_btn.setEnabled(True)
             self.save_btn.setText("Lưu trưng bày")
             QMessageBox.warning(self, "Lỗi kết nối", error_message)
             self._rollback()
 
-        worker.response_signal.connect(on_response)
-        worker.error_signal.connect(on_error)
-        worker.finished.connect(cleanup)
-        worker.start()
+        self.api.set_displayed_badges(
+            token=self.token,
+            badge_ids=list(self.selected_ids),
+            on_response=on_response,
+            on_error=on_error,
+        )
 
     def _rollback(self):
         self.selected_ids = list(self.last_saved_ids)
         self._update_counter()
         self.selection_reverted.emit(list(self.last_saved_ids))
+
+    def shutdown(self):
+        self.api.shutdown()
 
     def _apply_styles(self):
         self.setStyleSheet("""

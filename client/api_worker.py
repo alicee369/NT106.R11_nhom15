@@ -379,3 +379,9 @@ class APIRequestManager(QObject):
         if worker in self._active_workers:
             self._active_workers.remove(worker)
         worker.deleteLater()
+
+    def shutdown(self, timeout_ms: int = 1500):
+        for worker in list(self._active_workers):
+            if worker.isRunning():
+                worker.quit()
+                worker.wait(timeout_ms)
